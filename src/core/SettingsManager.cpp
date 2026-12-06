@@ -85,13 +85,35 @@ void SettingsManager::Save(IXPlaneSDK& sdk) {
             });
         }
 
-        std::ofstream file(m_path);
-        if (file.is_open()) {
-            file << j.dump(4);
-            IFR1_LOG_INFO(sdk, "Settings saved to: {}", m_path.string());
-        } else {
-            IFR1_LOG_ERROR(sdk, "Could not open settings file for writing: {}", m_path.string());
+        std::error_code ec;
+        if (m_path.has_parent_path()) {
+            std::filesystem::create_directories(m_path.parent_path(), ec);
         }
+
+        const std::filesystem::path tempPath = m_path.string() + ".tmp";
+        {
+            std::ofstream file(tempPath, std::ios::binary | std::ios::trunc);
+            if (!file.is_open()) {
+                IFR1_LOG_ERROR(sdk, "Could not open settings file for writing: {}", tempPath.string());
+                return;
+            }
+            file << j.dump(4) << '\n';
+            file.flush();
+            if (!file.good()) {
+                file.close();
+                std::filesystem::remove(tempPath, ec);
+                IFR1_LOG_ERROR(sdk, "Failed while writing settings file: {}", tempPath.string());
+                return;
+            }
+        }
+
+        std::filesystem::rename(tempPath, m_path, ec);
+        if (ec) {
+            std::filesystem::remove(tempPath, ec);
+            IFR1_LOG_ERROR(sdk, "Failed to rename temporary settings file to: {}", m_path.string());
+            return;
+        }
+        IFR1_LOG_INFO(sdk, "Settings saved to: {}", m_path.string());
     } catch (const std::exception& e) {
         IFR1_LOG_ERROR(sdk, "Error saving settings to {}: {}", m_path.string(), e.what());
     }

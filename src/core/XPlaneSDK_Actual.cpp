@@ -87,6 +87,61 @@ public:
         return XPLMGetDatab(static_cast<XPLMDataRef>(dataRef), outData, offset, maxLength);
     }
 
+    double GetDatad(void* dataRef) override {
+        return dataRef ? XPLMGetDatad(static_cast<XPLMDataRef>(dataRef)) : 0.0;
+    }
+
+    bool CanWriteDataRef(void* dataRef) override {
+        return dataRef ? (XPLMCanWriteDataRef(static_cast<XPLMDataRef>(dataRef)) != 0) : false;
+    }
+
+    std::vector<ifr1::catalog::CatalogEntry> EnumerateLiveDataRefs() override {
+        auto formatType = [](XPLMDataTypeID type) -> std::string {
+            if ((type & xplmType_Double) != 0) return "double";
+            if ((type & xplmType_Float) != 0) return "float";
+            if ((type & xplmType_Int) != 0) return "int";
+            if ((type & xplmType_FloatArray) != 0) return "float[]";
+            if ((type & xplmType_IntArray) != 0) return "int[]";
+            if ((type & xplmType_Data) != 0) return "byte[]";
+            return "unknown";
+        };
+
+        const int total = XPLMCountDataRefs();
+        if (total <= 0) {
+            return {};
+        }
+
+        std::vector<ifr1::catalog::CatalogEntry> entries;
+        entries.reserve(static_cast<std::size_t>(total));
+
+        constexpr int kBatchSize = 512;
+        std::vector<XPLMDataRef> batch(kBatchSize, nullptr);
+
+        for (int offset = 0; offset < total; offset += kBatchSize) {
+            const int count = std::min(kBatchSize, total - offset);
+            XPLMGetDataRefsByIndex(offset, count, batch.data());
+            for (int i = 0; i < count; ++i) {
+                if (!batch[i]) {
+                    continue;
+                }
+                XPLMDataRefInfo_t info{};
+                info.structSize = sizeof(XPLMDataRefInfo_t);
+                XPLMGetDataRefInfo(batch[i], &info);
+                if (!info.name || info.name[0] == '\0') {
+                    continue;
+                }
+                entries.push_back(ifr1::catalog::CatalogEntry{
+                    .path = info.name,
+                    .type = formatType(info.type),
+                    .description = "Live registered dataref",
+                    .writable = (info.writable != 0),
+                });
+            }
+        }
+
+        return entries;
+    }
+
     void* FindCommand(const char* name) override {
         return XPLMFindCommand(name);
     }

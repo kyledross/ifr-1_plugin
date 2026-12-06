@@ -15,27 +15,29 @@
  */
 
 #include <cstring>
+#include <filesystem>
 #include <memory>
 #include <string>
-#include <vector>
-#include <filesystem>
 
-#include "XPLMPlugin.h"
 #include "XPLMDisplay.h"
-#include "XPLMProcessing.h"
 #include "XPLMMenus.h"
+#include "XPLMPlugin.h"
+#include "XPLMProcessing.h"
+#include "XPLMUtilities.h"
 
 #include "ConfigManager.h"
-#include "EventProcessor.h"
-#include "OutputProcessor.h"
-#include "HIDManager.h"
 #include "DeviceHandler.h"
+#include "EventProcessor.h"
+#include "HIDManager.h"
+#include "OutputProcessor.h"
 #include "XPlaneSDK.h"
-#include "core/SettingsManager.h"
-#include "ui/AboutWindow.h"
-#include "ui/SettingsWindow.h"
-#include "ui/QuickReferenceWindow.h"
+#include "catalog/SimulatorCatalog.h"
+#include "catalog/WebApiCommandFetcher.h"
 #include "core/Logger.h"
+#include "core/SettingsManager.h"
+#include "ui/BrowserBridge.h"
+#include "ui/BrowserWindow.h"
+#include "ui/QuickReferenceWindow.h"
 
 namespace fs = std::filesystem;
 
@@ -47,30 +49,97 @@ static std::unique_ptr<OutputProcessor> gOutputProcessor;
 static std::unique_ptr<HIDManager> gHIDManager;
 static std::unique_ptr<SettingsManager> gSettingsManager;
 static std::unique_ptr<DeviceHandler> gDeviceHandler;
+static std::unique_ptr<ifr1::catalog::SimulatorCatalog> gCatalog;
+static std::unique_ptr<ifr1::catalog::WebApiCommandFetcher> gCommandFetcher;
+static std::unique_ptr<ifr1::ui::BrowserBridge> gBridge;
+static std::unique_ptr<ifr1::ui::BrowserWindow> gBrowserWindow;
 
+static fs::path gPluginRoot;
 static nlohmann::json gCurrentConfig;
 static std::string gCurrentAircraftPath;
+static std::string gCurrentAircraftName;
 static void* gAcfPathRef = nullptr;
+static void* gAcfNameRef = nullptr;
 
 static XPLMFlightLoopID gFlightLoop = nullptr;
+static XPLMCommandRef gToggleConfigCmd = nullptr;
 
-// Menu and UI
+// Menu
 static XPLMMenuID gSubMenu = nullptr;
 static int gSubMenuIndex = -1;
 
-// Menu handler
-static void MenuHandler(void* /*inMenuRef*/, void* inItemRef) {
-    auto item = reinterpret_cast<intptr_t>(inItemRef);
-    if (item == 1) {
-        ui::about::Show();
-    } else if (item == 2) {
-        ui::quick_ref::Show(gCurrentConfig);
-    } else if (item == 3) {
-        ui::settings::Show(*gSettingsManager, *gSDK);
+// UI state tracking
+static bool gPrevUiVisible = false;
+static bool gPrevConnected = false;
+static IFR1::Mode gPrevMode = IFR1::Mode::COM1;
+static bool gPrevShifted = false;
+
+static fs::path ResolvePluginRoot() {
+    char pluginPath[1024] = {};
+    XPLMGetPluginInfo(XPLMGetMyID(), nullptr, pluginPath, nullptr, nullptr);
+    const fs::path binDir = fs::path(pluginPath).parent_path();
+    if (fs::exists(binDir / "ui") || fs::exists(binDir / "configs")) {
+        return binDir;
+    }
+    return binDir.parent_path();
+}
+
+static void ApplyActiveConfig(nlohmann::json nextConfig) {
+    gCurrentConfig = std::move(nextConfig);
+
+    if (!gCurrentConfig.empty() && !gCurrentConfig.contains("output")) {
+        IFR1_LOG_ERROR(*gSDK, "Loaded config '{}' is missing 'output' section!",
+                       gCurrentConfig.value("name", "unknown"));
+    }
+
+    if (gDeviceHandler) {
+        gDeviceHandler->ParseModeDescriptions(gCurrentConfig);
+    }
+    if (gOutputProcessor) {
+        gOutputProcessor->ParseOutputConfig(gCurrentConfig);
+    }
+    if (gEventProcessor) {
+        gEventProcessor->PrepareConfig(gCurrentConfig);
+    }
+
+    if (gCurrentConfig.value("debug", false)) {
+        gSDK->SetLogLevel(LogLevel::Verbose);
+    } else {
+        gSDK->SetLogLevel(LogLevel::Info);
     }
 }
 
-// ReSharper disable once CppDFAConstantFunctionResult
+static void LoadSimulatorCatalog() {
+    if (!gCatalog || !gSDK) {
+        return;
+    }
+    const fs::path xpRoot(gSDK->GetSystemPath());
+    const fs::path pluginsDir = xpRoot / "Resources" / "plugins";
+    gCatalog->LoadCommandsFile(pluginsDir / "Commands.txt");
+    gCatalog->LoadDataRefsFile(pluginsDir / "DataRefs.txt");
+    gCatalog->MergeLiveDataRefs(gSDK->EnumerateLiveDataRefs());
+    IFR1_LOG_INFO(*gSDK, "Catalog indexed {} commands and {} datarefs",
+                  gCatalog->CommandCount(), gCatalog->DataRefCount());
+}
+
+static int ToggleConfigCommandHandler(XPLMCommandRef /*inCommand*/,
+                                      XPLMCommandPhase inPhase,
+                                      void* /*inRefcon*/) {
+    if (inPhase == xplm_CommandBegin && gBrowserWindow) {
+        gBrowserWindow->Toggle();
+    }
+    return 0;
+}
+
+static void MenuHandler(void* /*inMenuRef*/, void* inItemRef) {
+    auto item = reinterpret_cast<intptr_t>(inItemRef);
+    if (item == 2) {
+        ui::quick_ref::Show(gCurrentConfig);
+    } else if (item == 3 && gBrowserWindow) {
+        gBrowserWindow->Toggle();
+    }
+}
+
 static float FlightLoopCallback(float /*inElapsedSinceLastCall*/, float /*inElapsedTimeSinceLastFlightLoop*/, int inCounter, void* /*inRefcon*/) {
     if (!gSDK || !gDeviceHandler) return -1.0f;
 
@@ -78,7 +147,27 @@ static float FlightLoopCallback(float /*inElapsedSinceLastCall*/, float /*inElap
         float now = gSDK->GetElapsedTime();
         gDeviceHandler->FlushWorkerDiagnostics();
 
-        // 1. Aircraft detection every 20 frames (or if first time)
+        if (gCommandFetcher && gCatalog) {
+            if (const auto liveCommands = gCommandFetcher->TakePendingCommands()) {
+                const std::size_t added = gCatalog->MergeLiveCommands(*liveCommands);
+                if (added > 0) {
+                    IFR1_LOG_INFO(*gSDK, "Merged {} live commands from X-Plane Web API (total {})",
+                                  added, gCatalog->CommandCount());
+                }
+            }
+        }
+
+        const bool uiVisible = gBrowserWindow && gBrowserWindow->IsVisible();
+        if (!gPrevUiVisible && uiVisible && gCommandFetcher) {
+            gCommandFetcher->RequestRefresh();
+        }
+        if (gPrevUiVisible && !uiVisible && gBrowserWindow) {
+            gBrowserWindow->NotifyWindowHidden();
+        }
+        gPrevUiVisible = uiVisible;
+        gDeviceHandler->SetUiSuppressed(uiVisible);
+
+        // Aircraft detection every 20 frames (or if first time)
         static int lastDetectionCounter = -1;
         if (lastDetectionCounter == -1 || inCounter >= lastDetectionCounter + 20 || inCounter < lastDetectionCounter) {
             lastDetectionCounter = inCounter;
@@ -86,53 +175,61 @@ static float FlightLoopCallback(float /*inElapsedSinceLastCall*/, float /*inElap
             if (!gAcfPathRef) {
                 gAcfPathRef = gSDK->FindDataRef("sim/aircraft/view/acf_relative_path");
             }
+            if (!gAcfNameRef) {
+                gAcfNameRef = gSDK->FindDataRef("sim/aircraft/view/acf_ui_name");
+            }
 
             if (gAcfPathRef) {
-                char path[512];
+                char path[512] = {};
                 int bytes = gSDK->GetDatab(gAcfPathRef, path, 0, sizeof(path) - 1);
                 if (bytes > 0) {
                     path[bytes] = '\0';
                     std::string currentPath(path);
+
+                    std::string currentUiName;
+                    if (gAcfNameRef) {
+                        char nameBuf[256] = {};
+                        int nameBytes = gSDK->GetDatab(gAcfNameRef, nameBuf, 0, sizeof(nameBuf) - 1);
+                        if (nameBytes > 0) {
+                            nameBuf[nameBytes] = '\0';
+                            currentUiName = nameBuf;
+                        }
+                    }
+                    if (currentUiName.empty()) {
+                        currentUiName = fs::path(currentPath).stem().string();
+                    }
+
                     if (currentPath != gCurrentAircraftPath) {
-                        IFR1_LOG_INFO(*gSDK, "Aircraft changed to {}", currentPath);
+                        IFR1_LOG_INFO(*gSDK, "Aircraft changed to {} ({})", currentPath, currentUiName);
                         gCurrentAircraftPath = currentPath;
+                        gCurrentAircraftName = currentUiName;
                         gDeviceHandler->ClearLEDs();
-                        gCurrentConfig = gConfigManager->GetConfigForAircraft(currentPath, *gSDK);
 
-                        if (!gCurrentConfig.empty() && !gCurrentConfig.contains("output")) {
-                            IFR1_LOG_ERROR(*gSDK, "Loaded config '{}' is missing 'output' section!",
-                                           gCurrentConfig.value("name", "unknown"));
-                        }
-
-                        gDeviceHandler->ParseModeDescriptions(gCurrentConfig);
-                        gOutputProcessor->ParseOutputConfig(gCurrentConfig);
-                        gEventProcessor->PrepareConfig(gCurrentConfig);
-
-                        // Update log level based on config
-                        if (gCurrentConfig.value("debug", false)) {
-                            gSDK->SetLogLevel(LogLevel::Verbose);
-                        } else {
-                            gSDK->SetLogLevel(LogLevel::Info);
-                        }
+                        nlohmann::json loadedCfg =
+                            gConfigManager->LoadOrCreateForAircraft(currentPath, currentUiName, *gSDK);
+                        ApplyActiveConfig(std::move(loadedCfg));
 
                         if (gCurrentConfig.empty()) {
                             IFR1_LOG_INFO(*gSDK, "No configuration found for this aircraft.");
                         } else {
-                            std::string configName = gCurrentConfig.value("name", "Unknown");
-                            if (gCurrentConfig.value("fallback", false)) {
-                                IFR1_LOG_INFO(*gSDK, "Using fallback configuration: {}", configName);
-                            } else {
-                                IFR1_LOG_INFO(*gSDK, "Configuration loaded: {}", configName);
-                            }
+                            IFR1_LOG_INFO(*gSDK, "Configuration loaded: {}",
+                                          gCurrentConfig.value("name", "Unknown"));
+                        }
+
+                        if (gBrowserWindow) {
+                            gBrowserWindow->NotifyAircraftChanged();
                         }
                     }
                 } else {
                     if (!gCurrentAircraftPath.empty()) {
                         IFR1_LOG_INFO(*gSDK, "No aircraft detected.");
                         gCurrentAircraftPath.clear();
-                        gCurrentConfig = nlohmann::json();
-                        gEventProcessor->PrepareConfig(gCurrentConfig);
+                        gCurrentAircraftName.clear();
+                        ApplyActiveConfig(nlohmann::json());
                         gDeviceHandler->ClearLEDs();
+                        if (gBrowserWindow) {
+                            gBrowserWindow->NotifyAircraftChanged();
+                        }
                     }
                 }
             } else {
@@ -140,16 +237,25 @@ static float FlightLoopCallback(float /*inElapsedSinceLastCall*/, float /*inElap
             }
         }
 
-        if (gCurrentAircraftPath.empty()) {
-            return -1.0f;
+        if (!gCurrentAircraftPath.empty()) {
+            // Update hardware input
+            gDeviceHandler->Update(gCurrentConfig, now);
+
+            // Update LEDs
+            gDeviceHandler->UpdateLEDs(now);
         }
 
-        // 2. Update hardware input
-        gDeviceHandler->Update(gCurrentConfig, now);
-
-        // 3. Update LEDs
-        gDeviceHandler->UpdateLEDs(now);
-
+        const bool connected = gDeviceHandler->IsConnected();
+        const IFR1::Mode mode = gDeviceHandler->CurrentMode();
+        const bool shifted = gDeviceHandler->IsShifted();
+        if (connected != gPrevConnected || mode != gPrevMode || shifted != gPrevShifted) {
+            gPrevConnected = connected;
+            gPrevMode = mode;
+            gPrevShifted = shifted;
+            if (gBrowserWindow) {
+                gBrowserWindow->NotifyStatusChanged();
+            }
+        }
     } catch (const std::exception& e) {
         IFR1_LOG_ERROR(*gSDK, "Unhandled exception in flight loop: {}", e.what());
     } catch (...) {
@@ -159,69 +265,84 @@ static float FlightLoopCallback(float /*inElapsedSinceLastCall*/, float /*inElap
     return -1.0f; // Run every frame
 }
 
-PLUGIN_API int XPluginStart(char * outName, char * outSig, char * outDesc) {
+PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc) {
     std::strcpy(outName, "IFR-1 Plugin");
     std::strcpy(outSig, "com.kyleross.ifr1flex");
     std::strcpy(outDesc, "Flexible IFR-1 interface.");
 
     gSDK = CreateXPlaneSDK();
+    gPluginRoot = ResolvePluginRoot();
 
-    char pluginPath[512];
-    XPLMGetPluginInfo(XPLMGetMyID(), nullptr, pluginPath, nullptr, nullptr);
-    fs::path p(pluginPath);
-
-    gSettingsManager = std::make_unique<SettingsManager>(p.parent_path() / "settings.json");
+    gSettingsManager = std::make_unique<SettingsManager>(gPluginRoot / "settings.json");
     gSettingsManager->Load(*gSDK);
 
     gConfigManager = std::make_unique<ConfigManager>();
     gEventProcessor = std::make_unique<EventProcessor>(*gSDK);
     gOutputProcessor = std::make_unique<OutputProcessor>(*gSDK);
     gHIDManager = std::make_unique<HIDManager>();
-    gDeviceHandler = std::make_unique<DeviceHandler>(*gHIDManager, *gEventProcessor, *gOutputProcessor, *gSettingsManager, *gSDK);
+    gDeviceHandler = std::make_unique<DeviceHandler>(
+        *gHIDManager, *gEventProcessor, *gOutputProcessor, *gSettingsManager, *gSDK);
 
-    // Config directory discovery:
-    // 1. Check parent folder of the plugin binary (e.g. plugins/ifr1flex/64/lin.xpl -> plugins/ifr1flex/configs)
-    // 2. Check the plugin binary folder itself (e.g. plugins/ifr1flex/lin.xpl -> plugins/ifr1flex/configs)
-    
-    fs::path configDir;
-    fs::path p1 = p.parent_path().parent_path() / "configs";
-    fs::path p2 = p.parent_path() / "configs";
-
-    if (fs::exists(p1) && fs::is_directory(p1)) {
-        configDir = p1;
-    } else if (fs::exists(p2) && fs::is_directory(p2)) {
-        configDir = p2;
-    }
-    
-    size_t loaded = 0;
-    if (!configDir.empty()) {
-        loaded = gConfigManager->LoadConfigs(configDir.string(), *gSDK);
-    }
-    
-    char msg[1024];
+    const fs::path configDir = gPluginRoot / "configs";
+    const size_t loaded = gConfigManager->LoadConfigs(configDir.string(), *gSDK);
     if (loaded == 0) {
-        if (configDir.empty()) {
-            std::snprintf(msg, sizeof(msg), "ERROR: Could not find 'configs' directory. Tried:\n  1. %s\n  2. %s\n", 
-                         p1.string().c_str(), p2.string().c_str());
-            IFR1_LOG_ERROR(*gSDK, "{}", msg);
-        } else {
-            std::snprintf(msg, sizeof(msg), "WARNING: No configuration files found in %s\n", configDir.string().c_str());
-            IFR1_LOG_INFO(*gSDK, "{}", msg);
-        }
+        IFR1_LOG_INFO(*gSDK, "No configuration files found in {}", configDir.string());
     } else {
-        std::snprintf(msg, sizeof(msg), "Loaded %zu configurations from %s\n", loaded, configDir.string().c_str());
-        IFR1_LOG_INFO(*gSDK, "{}", msg);
+        IFR1_LOG_INFO(*gSDK, "Loaded {} configurations from {}", loaded, configDir.string());
     }
 
-    // Create Plugins menu: "IFR-1" -> "About..."
+    gCatalog = std::make_unique<ifr1::catalog::SimulatorCatalog>();
+    LoadSimulatorCatalog();
+
+    gCommandFetcher = std::make_unique<ifr1::catalog::WebApiCommandFetcher>();
+    gCommandFetcher->Start();
+    gCommandFetcher->RequestRefresh();
+
+    gBridge = std::make_unique<ifr1::ui::BrowserBridge>(
+        *gConfigManager,
+        *gSettingsManager,
+        *gCatalog,
+        *gSDK,
+        gPluginRoot,
+        []() {
+            ifr1::ui::RuntimeState st;
+            st.activeConfig = gCurrentConfig;
+            st.aircraftRelativePath = gCurrentAircraftPath;
+            st.aircraftName = gCurrentAircraftName;
+            if (gDeviceHandler) {
+                st.connected = gDeviceHandler->IsConnected();
+                st.modeKey = gDeviceHandler->CurrentModeString();
+                st.modeIndex = static_cast<int>(gDeviceHandler->CurrentMode());
+                st.shifted = gDeviceHandler->IsShifted();
+            }
+            return st;
+        },
+        [](const nlohmann::json& savedCfg) {
+            ApplyActiveConfig(savedCfg);
+        });
+
+    const fs::path uiHtmlPath = gPluginRoot / "ui" / "index.html";
+    gBrowserWindow = std::make_unique<ifr1::ui::BrowserWindow>(uiHtmlPath.string(), *gBridge);
+
+    gDeviceHandler->SetUiEventCallback([](const UiHardwareEvent& ev) {
+        if (gBrowserWindow) {
+            gBrowserWindow->NotifyHardwareEvent(ev);
+        }
+    });
+
+    gToggleConfigCmd = XPLMCreateCommand(
+        "com/kyleross/ifr1flex/toggle_config",
+        "Toggle IFR-1 Config Window");
+    if (gToggleConfigCmd) {
+        XPLMRegisterCommandHandler(gToggleConfigCmd, ToggleConfigCommandHandler, 1, nullptr);
+    }
+
     if (XPLMMenuID pluginsMenu = XPLMFindPluginsMenu()) {
         gSubMenuIndex = XPLMAppendMenuItem(pluginsMenu, "IFR-1 Controller", nullptr, 0);
         gSubMenu = XPLMCreateMenu("IFR-1 Controller", pluginsMenu, gSubMenuIndex, MenuHandler, nullptr);
         if (gSubMenu) {
             XPLMAppendMenuItem(gSubMenu, "Settings...", reinterpret_cast<void*>(3), 0);
             XPLMAppendMenuItem(gSubMenu, "Quick Reference...", reinterpret_cast<void*>(2), 0);
-            XPLMAppendMenuSeparator(gSubMenu);
-            XPLMAppendMenuItem(gSubMenu, "About...", reinterpret_cast<void*>(1), 0);
         }
     }
 
@@ -229,17 +350,30 @@ PLUGIN_API int XPluginStart(char * outName, char * outSig, char * outDesc) {
 }
 
 PLUGIN_API void XPluginStop(void) {
+    if (gCommandFetcher) {
+        gCommandFetcher->Stop();
+    }
     gDeviceHandler.reset();
     gHIDManager.reset();
     if (gFlightLoop) {
         XPLMDestroyFlightLoop(gFlightLoop);
         gFlightLoop = nullptr;
     }
-    
-    // Destroy UI/menu if still present
-    ui::about::Close();
+
+    if (gToggleConfigCmd) {
+        XPLMUnregisterCommandHandler(gToggleConfigCmd, ToggleConfigCommandHandler, 1, nullptr);
+        gToggleConfigCmd = nullptr;
+    }
+
     ui::quick_ref::Close();
-    ui::settings::Close();
+    if (gBrowserWindow) {
+        gBrowserWindow->Destroy();
+        gBrowserWindow.reset();
+    }
+    gBridge.reset();
+    gCommandFetcher.reset();
+    gCatalog.reset();
+
     if (gSubMenu) {
         XPLMDestroyMenu(gSubMenu);
         gSubMenu = nullptr;
@@ -266,10 +400,10 @@ PLUGIN_API void XPluginDisable(void) {
         gFlightLoop = nullptr;
     }
 
-    // Ensure any modal is closed when disabling
-    ui::about::Close();
     ui::quick_ref::Close();
-    ui::settings::Close();
+    if (gBrowserWindow) {
+        gBrowserWindow->Hide();
+    }
 }
 
 PLUGIN_API int XPluginEnable(void) {
@@ -277,17 +411,26 @@ PLUGIN_API int XPluginEnable(void) {
         gHIDManager = std::make_unique<HIDManager>();
     }
     if (!gDeviceHandler) {
-        gDeviceHandler = std::make_unique<DeviceHandler>(*gHIDManager, *gEventProcessor, *gOutputProcessor, *gSettingsManager, *gSDK);
+        gDeviceHandler = std::make_unique<DeviceHandler>(
+            *gHIDManager, *gEventProcessor, *gOutputProcessor, *gSettingsManager, *gSDK);
+        gDeviceHandler->SetUiEventCallback([](const UiHardwareEvent& ev) {
+            if (gBrowserWindow) {
+                gBrowserWindow->NotifyHardwareEvent(ev);
+            }
+        });
     }
 
     gCurrentAircraftPath.clear();
-    gAcfPathRef = nullptr; // Force fresh dataref lookup on re-enable
+    gCurrentAircraftName.clear();
+    gAcfPathRef = nullptr;
+    gAcfNameRef = nullptr;
+    gPrevUiVisible = false;
 
     if (gDeviceHandler) {
         gDeviceHandler->ClearLEDs();
     }
 
-    XPLMCreateFlightLoop_t params;
+    XPLMCreateFlightLoop_t params{};
     params.structSize = sizeof(XPLMCreateFlightLoop_t);
     params.phase = xplm_FlightLoop_Phase_BeforeFlightModel;
     params.callbackFunc = FlightLoopCallback;
@@ -299,5 +442,5 @@ PLUGIN_API int XPluginEnable(void) {
     return 1;
 }
 
-PLUGIN_API void XPluginReceiveMessage(XPLMPluginID inFromWho, int inMessage, void *inParam) {
+PLUGIN_API void XPluginReceiveMessage(XPLMPluginID /*inFromWho*/, int /*inMessage*/, void* /*inParam*/) {
 }

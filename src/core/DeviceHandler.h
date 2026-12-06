@@ -24,9 +24,18 @@
 #include "ModeDisplay.h"
 #include "SettingsManager.h"
 #include <array>
+#include <functional>
 #include <thread>
 #include <atomic>
 #include <vector>
+
+struct UiHardwareEvent {
+    std::string modeKey;
+    IFR1::Mode mode = IFR1::Mode::COM1;
+    bool shifted = false;
+    std::string control;
+    std::string event;
+};
 
 class DeviceHandler {
 public:
@@ -69,12 +78,23 @@ public:
      */
     void FlushWorkerDiagnostics();
 
+    void SetUiSuppressed(bool suppressed);
+    [[nodiscard]] bool IsUiSuppressed() const { return m_uiSuppressed; }
+    void SetUiEventCallback(std::function<void(const UiHardwareEvent&)> cb);
+
+    [[nodiscard]] bool IsConnected() const { return m_isConnected.load(); }
+    [[nodiscard]] IFR1::Mode CurrentMode() const { return m_currentMode; }
+    [[nodiscard]] bool IsShifted() const { return m_shifted; }
+    [[nodiscard]] std::string CurrentModeString() const { return GetModeString(m_currentMode, m_shifted); }
+
 private:
     void ProcessReport(const IFR1::HardwareEvent& event, const nlohmann::json& config, float currentTime);
     static std::string GetModeString(IFR1::Mode mode, bool shifted);
     static std::string GetControlString(IFR1::Button button, IFR1::Mode mode);
     void HandleKnobs(const IFR1::HardwareEvent& event, const nlohmann::json& config) const;
     void HandleButtons(const IFR1::HardwareEvent& event, const nlohmann::json& config, float currentTime);
+    void DispatchEvent(const nlohmann::json& config, const std::string& modeKey, const std::string& control, const std::string& action) const;
+    void EmitUiEvent(const std::string& control, const std::string& eventName) const;
     void QueueWorkerDiagnostic(std::string message);
     
     void WorkerThread();
@@ -119,4 +139,7 @@ private:
 
     ModeDisplay m_modeDisplay;
     std::string m_lastModeString;
+
+    bool m_uiSuppressed = false;
+    std::function<void(const UiHardwareEvent&)> m_uiEventCallback;
 };

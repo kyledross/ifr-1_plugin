@@ -269,6 +269,27 @@ else
     error "Failed to copy plugin binary to: $TARGET_PLUGIN"
 fi
 
+# Copy license/notice and UI assets
+for legal_file in LICENSE NOTICE; do
+    if [ -f "$SCRIPT_DIR/$legal_file" ]; then
+        cp "$SCRIPT_DIR/$legal_file" "$PLUGIN_BASE_DIR/$legal_file"
+    fi
+done
+
+UI_SRC_DIR="$SCRIPT_DIR/ui"
+UI_TARGET_DIR="$PLUGIN_BASE_DIR/ui"
+if [ -d "$UI_SRC_DIR" ]; then
+    info "Installing configuration UI assets..."
+    rm -rf "$UI_TARGET_DIR"
+    if cp -r "$UI_SRC_DIR" "$UI_TARGET_DIR"; then
+        success "UI assets copied to: $UI_TARGET_DIR"
+    else
+        warning "Failed to copy UI assets."
+    fi
+else
+    warning "UI directory not found at $UI_SRC_DIR."
+fi
+
 # Copy configurations
 CONFIGS_SRC_DIR="$SCRIPT_DIR/configs"
 if [ -d "$CONFIGS_SRC_DIR" ]; then

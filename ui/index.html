@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<!--
+  Copyright 2026 Kyle D. Ross
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>IFR-1 Config</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="title-group">
+      <h1>IFR-1 Config</h1>
+      <span id="aircraft-name" class="pill" title="">Aircraft: Loading...</span>
+      <span id="dirty-badge" class="badge dirty hidden">Unsaved Changes</span>
+    </div>
+    <div class="status-group">
+      <span id="connection-badge" class="badge disconnected">Controller: Disconnected</span>
+      <span id="mode-badge" class="pill">COM1</span>
+      <select id="offline-mode-select" class="mode-select-pill hidden" title="Controller disconnected — choose which primary mode to view and edit">
+        <option value="0">COM1</option>
+        <option value="1">COM2</option>
+        <option value="2">NAV1</option>
+        <option value="3">NAV2</option>
+        <option value="4">FMS1</option>
+        <option value="5">FMS2</option>
+        <option value="6">AP</option>
+        <option value="7">XPDR</option>
+      </select>
+      <button id="shift-badge" type="button" class="shift-toggle-pill" title="Shift state (toggled by inner-knob long-press on hardware, or click when disconnected)">Shift: Off</button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="actions" role="tab">Actions</button>
+    <button class="tab" data-tab="leds" role="tab">LEDs</button>
+    <button class="tab" data-tab="indicator" role="tab">Indicator</button>
+    <button class="tab" data-tab="about" role="tab">About</button>
+  </nav>
+
+  <main class="content">
+    <section id="tab-actions" class="tab-panel active">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <strong id="actions-mode-heading">Mode: com1</strong>
+          <label class="inline-field">
+            <span>Mode Label:</span>
+            <input id="mode-description" type="text" placeholder="Optional OSD label (e.g. HDG)">
+          </label>
+        </div>
+        <div class="toolbar-right">
+          <label class="inline-field">
+            <span>Copy From:</span>
+            <select id="copy-source"></select>
+          </label>
+          <label class="checkbox-inline">
+            <input id="copy-include-leds" type="checkbox">
+            <span>Include LEDs</span>
+          </label>
+          <button id="btn-copy-from" class="btn secondary">Copy</button>
+        </div>
+      </div>
+
+      <div class="event-row">
+        <div id="last-event" class="event-banner">
+          Simulator actions are suppressed while IFR-1 Config is open. Press or turn any IFR-1 control to select or create its row.
+        </div>
+        <button id="btn-add-row" class="btn secondary">+ Add Mapping</button>
+      </div>
+
+      <div id="validation-banner" class="error-banner hidden" role="alert"></div>
+
+      <div class="table-wrap">
+        <table class="mapping-table">
+          <thead>
+            <tr>
+              <th class="col-ctrl">Control</th>
+              <th class="col-ev">Event</th>
+              <th class="col-desc">Description</th>
+              <th class="col-act-count">Actions</th>
+              <th class="col-del"></th>
+            </tr>
+          </thead>
+          <tbody id="mapping-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-leds" class="tab-panel">
+      <div class="led-mode-bar">
+        <h2>Bottom Button LEDs</h2>
+        <span class="hint">Conditions are evaluated top-to-bottom per LED; the first matching condition wins.</span>
+      </div>
+
+      <div id="led-grid" class="led-grid"></div>
+    </section>
+
+    <section id="tab-indicator" class="tab-panel">
+      <div class="grid-two">
+        <div class="card">
+          <h2>On-Screen Mode Indicator (Global)</h2>
+          <label class="field" style="max-width: 260px;">
+            <span>Indicator Position</span>
+            <select id="osd-position">
+              <option value="disabled">disabled</option>
+              <option value="lower-left">lower-left</option>
+              <option value="lower-right">lower-right</option>
+              <option value="upper-left">upper-left</option>
+              <option value="upper-right">upper-right</option>
+            </select>
+          </label>
+          <p class="hint">Displays a brief on-screen overlay when switching IFR-1 modes or toggled shift state.</p>
+        </div>
+
+        <div class="card">
+          <h2>Diagnostics (Per Aircraft)</h2>
+          <label class="checkbox-row">
+            <input id="aircraft-debug" type="checkbox">
+            <span>Enable Verbose Debug Logging for This Aircraft</span>
+          </label>
+          <p class="hint">Logs detailed event processing and condition evaluation to X-Plane's Log.txt.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-about" class="tab-panel">
+      <div class="card about-header-card">
+        <div class="about-info">
+          <div class="about-title-row">
+            <h2>IFR-1 Flight Controller Plugin for X-Plane 12 on Linux</h2>
+          </div>
+          <p class="about-copyright">Copyright 2026 Kyle D. Ross</p>
+          <p class="about-disclaimer">
+            This software is not affiliated with, endorsed by, or supported by Octavi GmbH or Laminar Research. All trademarks are the property of their respective owners, and are used herein for reference only.
+          </p>
+          <p class="about-donation">
+            Your support is very much appreciated and keeps development moving forward. Please visit
+            <a id="about-donate-link" class="about-link" href="https://buymeacoffee.com/kyledross">https://buymeacoffee.com/kyledross</a>
+            by scanning or clicking the QR code. Thank you!
+          </p>
+        </div>
+        <div class="about-qr">
+          <button id="about-qr-button" type="button" class="about-qr-btn" title="Open https://buymeacoffee.com/kyledross">
+            <img src="buy-me-a-coffee-qr-code.png" alt="Buy Me a Coffee QR Code" class="about-qr-img">
+          </button>
+        </div>
+      </div>
+
+      <div class="card about-legal-card">
+        <h2>Licenses &amp; Notice</h2>
+        <textarea id="about-legal-text" class="about-legal-viewer" readonly spellcheck="false" aria-label="LICENSE and NOTICE">Loading license and notice information...</textarea>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span id="bridge-status" class="hint">Bridge initializing...</span>
+    <div class="actions">
+      <button id="btn-discard" class="btn secondary" disabled>Discard</button>
+      <button id="btn-save" class="btn primary" disabled>Save</button>
+    </div>
+  </footer>
+
+  <div id="autocomplete-popup" class="autocomplete-popup hidden"></div>
+
+  <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="confirm-modal-title">Overwrite Configuration?</h2>
+        <button id="confirm-modal-close" type="button" class="btn icon-sm modal-close" aria-label="Close dialog">&times;</button>
+      </div>
+      <p id="confirm-modal-message" class="modal-message"></p>
+      <div class="modal-actions">
+        <button id="confirm-modal-no" type="button" class="btn secondary">No</button>
+        <button id="confirm-modal-yes" type="button" class="btn primary">Yes</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -15,10 +15,17 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# 3. External Libraries (Google Test & JSON)
+# 3. External Libraries (X-Plane SDK, Google Test, JSON, hidapi)
 include(FetchContent)
-find_package(Python3 COMPONENTS Interpreter REQUIRED)
+find_package(Threads REQUIRED)
 find_package(OpenGL REQUIRED)
+
+FetchContent_Declare(
+  xpsdk
+  URL https://github.com/X-Plane/xpsdk/archive/ed88aed734106466436ba9efd9a87332fbd9808e.tar.gz
+  URL_HASH SHA256=a1b2f47fdf2ec6dc5f5feac8988093fda7ada58ab00b7c33cfa16cd4b6602401
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+)
 
 FetchContent_Declare(
   googletest
@@ -42,51 +49,15 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(HIDAPI_WITH_LIBUSB OFF CACHE BOOL "" FORCE)
 set(HIDAPI_WITH_HIDRAW ON CACHE BOOL "" FORCE)
 
-FetchContent_MakeAvailable(googletest json hidapi)
+FetchContent_MakeAvailable(xpsdk googletest json hidapi)
 
 enable_testing()
 
-# 4. X-Plane SDK Path
-set(XPLANE_SDK_PATH "${CMAKE_SOURCE_DIR}/SDK" CACHE PATH "Path to X-Plane SDK")
-
-# 5. Include SDK Headers and JSON
-# These will be handled per-target to be more robust
-# include_directories(${XPLANE_SDK_PATH}/CHeaders/XPLM)
-# include_directories(${XPLANE_SDK_PATH}/CHeaders/Widgets)
-# include_directories(src/core)
-
-# 6. Definitions
+# 4. Definitions
 add_definitions(-DAPL=0 -DIBM=0 -DLIN=1)
-add_definitions(-DXPLM200 -DXPLM210 -DXPLM300 -DXPLM301 -DXPLM302 -DXPLM303 -DXPLM400)
+add_definitions(-DXPLM200 -DXPLM210 -DXPLM300 -DXPLM301 -DXPLM302 -DXPLM303 -DXPLM400 -DXPLM410 -DXPLM420 -DXPLM430 -DXPLM440)
 
-# 6.1 Generated embedded resources
-set(EMBEDDED_PNG_HEADER ${CMAKE_CURRENT_BINARY_DIR}/src/resources_embedded.h)
-set(EMBEDDED_LICENSE_HEADER ${CMAKE_CURRENT_BINARY_DIR}/src/license_embedded.h)
-
-add_custom_command(
-    OUTPUT ${EMBEDDED_PNG_HEADER}
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/src
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_png.py
-            ${CMAKE_CURRENT_SOURCE_DIR}/resources/graphics/buy-me-a-coffee-qr-code.png
-            ${EMBEDDED_PNG_HEADER}
-    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/resources/graphics/buy-me-a-coffee-qr-code.png ${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_png.py
-    VERBATIM
-)
-
-add_custom_command(
-    OUTPUT ${EMBEDDED_LICENSE_HEADER}
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/src
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_text.py
-            ${CMAKE_CURRENT_SOURCE_DIR}/LICENSE
-            ${CMAKE_CURRENT_SOURCE_DIR}/NOTICE
-            ${EMBEDDED_LICENSE_HEADER}
-    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/LICENSE ${CMAKE_CURRENT_SOURCE_DIR}/NOTICE ${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_text.py
-    VERBATIM
-)
-
-add_custom_target(embed_resources DEPENDS ${EMBEDDED_PNG_HEADER} ${EMBEDDED_LICENSE_HEADER})
-
-# 7. Core Logic Library (Testable)
+# 5. Core Logic Library (Testable)
 add_library(ifr1flex_core STATIC
         src/core/ConfigManager.cpp
         src/core/EventProcessor.cpp
@@ -102,49 +73,51 @@ add_library(ifr1flex_core STATIC
         src/core/DataRefUtils.h
         src/core/IHardwareManager.h
         src/core/IFR1Protocol.h
+        src/catalog/SimulatorCatalog.cpp
+        src/catalog/SimulatorCatalog.h
+        src/catalog/WebApiCommandFetcher.cpp
+        src/catalog/WebApiCommandFetcher.h
+        src/ui/BrowserBridge.cpp
+        src/ui/BrowserBridge.h
 )
-target_include_directories(ifr1flex_core PUBLIC 
+target_include_directories(ifr1flex_core PUBLIC
+    src
     src/core
-    ${XPLANE_SDK_PATH}/CHeaders/XPLM
-    ${XPLANE_SDK_PATH}/CHeaders/Widgets
+    ${xpsdk_SOURCE_DIR}/CHeaders/XPLM
+    ${xpsdk_SOURCE_DIR}/CHeaders/Widgets
     ${hidapi_SOURCE_DIR}
 )
-target_link_libraries(ifr1flex_core PUBLIC 
+target_link_libraries(ifr1flex_core PUBLIC
     nlohmann_json::nlohmann_json
     hidapi::hidapi
+    Threads::Threads
 )
 
-# 8. Create Library (Plugin Target)
-add_library(ifr1flex SHARED 
+# 6. Create Library (Plugin Target)
+add_library(ifr1flex SHARED
     src/plugin_main.cpp
-    src/ui/AboutWindow.cpp
-    src/ui/AboutWindow.h
-    src/ui/SettingsWindow.cpp
-    src/ui/SettingsWindow.h
+    src/ui/BrowserWindow.cpp
+    src/ui/BrowserWindow.h
     src/ui/QuickReferenceWindow.cpp
     src/ui/QuickReferenceWindow.h
-    src/ui/GLTextureHandle.h
     src/ui/ScrollbarHelper.h
 )
-add_dependencies(ifr1flex embed_resources)
-target_include_directories(ifr1flex PRIVATE 
+target_include_directories(ifr1flex PRIVATE
     src
-    ${CMAKE_CURRENT_BINARY_DIR}/src
 )
-target_link_libraries(ifr1flex PRIVATE 
-    ifr1flex_core 
+target_link_libraries(ifr1flex PRIVATE
+    ifr1flex_core
     OpenGL::GL
 )
-# ifr1flex needs SDK headers too, which it gets from ifr1flex_core PUBLIC includes
 
-# 9. Static Linking
+# 7. Static Linking
 target_link_options(ifr1flex PRIVATE -static-libgcc -static-libstdc++)
 
-# 10. Output Formatting
+# 8. Output Formatting
 set_target_properties(ifr1flex PROPERTIES PREFIX "")
 set_target_properties(ifr1flex PROPERTIES SUFFIX ".xpl")
 
-# 11. Unit Tests
+# 9. Unit Tests
 add_executable(ifr1flex_tests
         tests/ConfigManager_test.cpp
         tests/EventProcessor_test.cpp
@@ -155,6 +128,8 @@ add_executable(ifr1flex_tests
         tests/ConditionalAction_test.cpp
         tests/ConfigValidation_test.cpp
         tests/ThreadSafeQueue_test.cpp
+        tests/SimulatorCatalog_test.cpp
+        tests/BrowserBridge_test.cpp
 )
 target_include_directories(ifr1flex_tests PRIVATE tests)
 target_compile_definitions(ifr1flex_tests PRIVATE TEST_CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/configs")
@@ -164,5 +139,3 @@ target_link_libraries(ifr1flex_tests PRIVATE
         gmock
 )
 add_test(NAME ifr1flex_tests COMMAND ifr1flex_tests)
-
-# 12. (Optional) Deploy to Simulator

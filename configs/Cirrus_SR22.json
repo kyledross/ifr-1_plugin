@@ -1,11 +1,7 @@
 {
-  "name": "General Aviation (G1000)",
-  "aircraft": [
-    "Cessna_172SP_G1000",
-    "Cirrus SR22",
-    "CirrusSF50",
-    "SF50"
-  ],
+  "name": "Cirrus SR22",
+  "aircraft_name": "Cirrus SR22",
+  "aircraft_relative_path": "Aircraft/Laminar Research/Cirrus SR22/Cirrus SR22.acf",
   "debug": false,
   "modes": {
     "com1": {

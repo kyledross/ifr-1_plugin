@@ -80,8 +80,11 @@ void DeviceHandler::Update(const nlohmann::json& config, float currentTime) {
                         m_sdk.PlaySound(m_clickSoundPath);
                     }
                     m_shifted = !m_shifted;
+                    if (m_uiSuppressed) {
+                        EmitUiEvent("inner-knob-button", "mode-change");
+                    }
                 } else {
-                    m_eventProc.ProcessEvent(config, GetModeString(m_currentMode, m_shifted), GetControlString(btn, m_currentMode), "long-press");
+                    DispatchEvent(config, GetModeString(m_currentMode, m_shifted), GetControlString(btn, m_currentMode), "long-press");
                 }
             }
         }
@@ -158,6 +161,9 @@ void DeviceHandler::ProcessReport(const IFR1::HardwareEvent& event, const nlohma
     if (event.mode != m_currentMode) {
         m_shifted = false;
         m_currentMode = event.mode;
+        if (m_uiSuppressed) {
+            EmitUiEvent("", "mode-change");
+        }
     }
 
     HandleKnobs(event, config);
@@ -213,15 +219,23 @@ void DeviceHandler::HandleKnobs(const IFR1::HardwareEvent& event, const nlohmann
     if (event.outerKnobRotation != 0) {
         std::string action = (event.outerKnobRotation > 0) ? "rotate-clockwise" : "rotate-counterclockwise";
         IFR1_LOG_VERBOSE(m_sdk, "Outer knob {}", action);
-        for (int i = 0; i < std::abs(event.outerKnobRotation); ++i) {
-            m_eventProc.ProcessEvent(config, GetModeString(m_currentMode, m_shifted), "outer-knob", action);
+        if (m_uiSuppressed) {
+            DispatchEvent(config, GetModeString(m_currentMode, m_shifted), "outer-knob", action);
+        } else {
+            for (int i = 0; i < std::abs(event.outerKnobRotation); ++i) {
+                m_eventProc.ProcessEvent(config, GetModeString(m_currentMode, m_shifted), "outer-knob", action);
+            }
         }
     }
     if (event.innerKnobRotation != 0) {
         std::string action = (event.innerKnobRotation > 0) ? "rotate-clockwise" : "rotate-counterclockwise";
         IFR1_LOG_VERBOSE(m_sdk, "Inner knob {}", action);
-        for (int i = 0; i < std::abs(event.innerKnobRotation); ++i) {
-            m_eventProc.ProcessEvent(config, GetModeString(m_currentMode, m_shifted), "inner-knob", action);
+        if (m_uiSuppressed) {
+            DispatchEvent(config, GetModeString(m_currentMode, m_shifted), "inner-knob", action);
+        } else {
+            for (int i = 0; i < std::abs(event.innerKnobRotation); ++i) {
+                m_eventProc.ProcessEvent(config, GetModeString(m_currentMode, m_shifted), "inner-knob", action);
+            }
         }
     }
 }
@@ -243,13 +257,45 @@ void DeviceHandler::HandleButtons(const IFR1::HardwareEvent& event, const nlohma
             IFR1_LOG_VERBOSE(m_sdk, "Button {} released", GetControlString(static_cast<IFR1::Button>(i), m_currentMode));
             if (!m_buttonStates[i].longPressDetected) {
                 // Short press
-                m_eventProc.ProcessEvent(config, GetModeString(m_currentMode, m_shifted), GetControlString(static_cast<IFR1::Button>(i), m_currentMode), "short-press");
+                DispatchEvent(config, GetModeString(m_currentMode, m_shifted), GetControlString(static_cast<IFR1::Button>(i), m_currentMode), "short-press");
             }
             m_buttonStates[i].currentlyHeld = false;
             m_buttonStates[i].longPressDetected = false;
             std::erase(m_heldButtons, i);
         }
     }
+}
+
+void DeviceHandler::SetUiSuppressed(bool suppressed) {
+    m_uiSuppressed = suppressed;
+}
+
+void DeviceHandler::SetUiEventCallback(std::function<void(const UiHardwareEvent&)> cb) {
+    m_uiEventCallback = std::move(cb);
+}
+
+void DeviceHandler::DispatchEvent(const nlohmann::json& config,
+                                  const std::string& modeKey,
+                                  const std::string& control,
+                                  const std::string& action) const {
+    if (m_uiSuppressed) {
+        EmitUiEvent(control, action);
+        return;
+    }
+    m_eventProc.ProcessEvent(config, modeKey, control, action);
+}
+
+void DeviceHandler::EmitUiEvent(const std::string& control, const std::string& eventName) const {
+    if (!m_uiEventCallback) {
+        return;
+    }
+    UiHardwareEvent ev;
+    ev.modeKey = GetModeString(m_currentMode, m_shifted);
+    ev.mode = m_currentMode;
+    ev.shifted = m_shifted;
+    ev.control = control;
+    ev.event = eventName;
+    m_uiEventCallback(ev);
 }
 
 std::string DeviceHandler::GetModeString(IFR1::Mode mode, bool shifted) {

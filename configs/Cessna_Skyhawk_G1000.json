@@ -1,9 +1,7 @@
 {
-  "name": "G1000 and TruTrak Sorcerer-equipped aircraft",
-  "aircraft": [
-    "N844X",
-    "RV-10"
-  ],
+  "name": "Cessna Skyhawk (G1000)",
+  "aircraft_name": "Cessna Skyhawk (G1000)",
+  "aircraft_relative_path": "Aircraft/Laminar Research/Cessna 172 SP/Cessna_172SP_G1000.acf",
   "debug": false,
   "modes": {
     "com1": {
@@ -978,20 +976,11 @@
       },
       "nav": {
         "short-press": {
-          "description": "Toggles the autopilot NAV mode.",
+          "description": "Toggles the autopilot navigation mode.",
           "actions": [
             {
               "type": "command",
               "value": "sim/autopilot/NAV"
-            }
-          ]
-        },
-        "long-press": {
-          "description": "Toggles the autopilot GPSS mode.",
-          "actions": [
-            {
-              "type": "command",
-              "value": "sim/autopilot/gpss"
             }
           ]
         }
@@ -1272,11 +1261,6 @@
         {
           "dataref": "sim/cockpit/autopilot/autopilot_state",
           "bit": 9,
-          "mode": "solid"
-        },
-        {
-          "dataref": "sim/cockpit/autopilot/autopilot_state",
-          "bit": 19,
           "mode": "solid"
         }
       ]

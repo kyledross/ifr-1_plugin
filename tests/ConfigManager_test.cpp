@@ -47,10 +47,9 @@ public:
 class ConfigManagerTest : public ::testing::Test {
 protected:
     void SetUp() override {
-        // Create a temporary directory for test configs
         testConfigDir = fs::temp_directory_path() / "ifr1flex_test_configs";
+        fs::remove_all(testConfigDir);
         fs::create_directories(testConfigDir);
-        
         ON_CALL(mockSdk, Log(::testing::_, ::testing::_)).WillByDefault(::testing::Return());
     }
 
@@ -60,7 +59,7 @@ protected:
 
     void CreateTestConfig(const std::string& filename, const nlohmann::json& content) {
         std::ofstream file(testConfigDir / filename);
-        file << content.dump();
+        file << content.dump(2);
     }
 
     fs::path testConfigDir;
@@ -68,111 +67,124 @@ protected:
 };
 
 TEST_F(ConfigManagerTest, LoadConfigs_LoadsMultipleFiles) {
-    CreateTestConfig("config1.json", {{"aircraft", {"Aircraft1"}}});
-    CreateTestConfig("config2.json", {{"aircraft", {"Aircraft2"}}});
+    CreateTestConfig("config1.json", {{"aircraft_relative_path", "Aircraft/A/A.acf"}});
+    CreateTestConfig("config2.json", {{"aircraft_relative_path", "Aircraft/B/B.acf"}});
     CreateTestConfig("not_json.txt", {{"not", "json"}});
 
     ConfigManager manager;
     size_t loaded = manager.LoadConfigs(testConfigDir.string(), mockSdk);
-
     EXPECT_EQ(loaded, 2);
 }
 
 TEST_F(ConfigManagerTest, LoadConfigs_IncludesFallbackInCount) {
-    CreateTestConfig("fallback.json", {{"fallback", true}});
-    CreateTestConfig("specific.json", {{"aircraft", {"Specific"}}});
+    CreateTestConfig("generic.json", {{"fallback", true}, {"modes", nlohmann::json::object()}, {"output", nlohmann::json::object()}});
+    CreateTestConfig("specific.json", {{"aircraft_relative_path", "Aircraft/S/S.acf"}});
 
     ConfigManager manager;
     size_t loaded = manager.LoadConfigs(testConfigDir.string(), mockSdk);
-
     EXPECT_EQ(loaded, 2);
 }
 
-TEST_F(ConfigManagerTest, GetConfigForAircraft_FindsCorrectAircraft) {
-    CreateTestConfig("ga.json", {
-        {"aircraft", {"Cessna_172", "RV-10"}},
-        {"id", "ga_config"}
-    });
-    CreateTestConfig("cirrus.json", {
-        {"aircraft", {"Cirrus SR22"}},
-        {"id", "cirrus_config"}
-    });
-
-    ConfigManager manager;
-    manager.LoadConfigs(testConfigDir.string(), mockSdk);
-
-    auto config1 = manager.GetConfigForAircraft("Aircraft/General/Cessna_172/Cessna_172.acf", mockSdk);
-    ASSERT_FALSE(config1.empty());
-    EXPECT_EQ(config1["id"], "ga_config");
-
-    auto config2 = manager.GetConfigForAircraft("Aircraft/Laminar/Cirrus SR22/Cirrus SR22.acf", mockSdk);
-    ASSERT_FALSE(config2.empty());
-    EXPECT_EQ(config2["id"], "cirrus_config");
-
-    auto config3 = manager.GetConfigForAircraft("Unknown Aircraft", mockSdk);
-    EXPECT_TRUE(config3.empty());
-}
-
-TEST_F(ConfigManagerTest, GetConfigForAircraft_ReturnsFallbackIfNoMatch) {
-    CreateTestConfig("specific.json", {
-        {"aircraft", {"SpecificAircraft"}},
-        {"id", "specific"}
-    });
-    CreateTestConfig("fallback.json", {
+TEST_F(ConfigManagerTest, LoadOrCreateForAircraft_MatchesExistingAndStubsFromGeneric) {
+    CreateTestConfig("generic.json", {
+        {"name", "Generic Fallback"},
         {"fallback", true},
-        {"id", "fallback"}
+        {"modes", {{"com1", {{"description", "COM1"}}}}},
+        {"output", {{"ap", {{"conditions", nlohmann::json::array()}}}}}
+    });
+    CreateTestConfig("Cessna_Skyhawk.json", {
+        {"name", "Cessna Skyhawk"},
+        {"aircraft_name", "Cessna Skyhawk"},
+        {"aircraft_relative_path", "Aircraft/Laminar Research/Cessna 172 SP/Cessna_172SP.acf"},
+        {"modes", {{"com1", {{"description", "C172"}}}}},
+        {"output", nlohmann::json::object()}
     });
 
     ConfigManager manager;
     manager.LoadConfigs(testConfigDir.string(), mockSdk);
 
-    auto config1 = manager.GetConfigForAircraft("SpecificAircraft.acf", mockSdk);
-    EXPECT_EQ(config1["id"], "specific");
+    auto existing = manager.LoadOrCreateForAircraft(
+        "Aircraft/Laminar Research/Cessna 172 SP/Cessna_172SP.acf",
+        "Cessna Skyhawk",
+        mockSdk);
+    EXPECT_EQ(existing["modes"]["com1"]["description"], "C172");
 
-    auto config2 = manager.GetConfigForAircraft("SomeOtherAircraft.acf", mockSdk);
-    EXPECT_EQ(config2["id"], "fallback");
+    auto created = manager.LoadOrCreateForAircraft(
+        "Aircraft/Laminar Research/New Plane/NewPlane.acf",
+        "New Plane",
+        mockSdk);
+    EXPECT_EQ(created["aircraft_relative_path"], "Aircraft/Laminar Research/New Plane/NewPlane.acf");
+    EXPECT_EQ(created["aircraft_name"], "New Plane");
+    EXPECT_FALSE(created.contains("fallback"));
+    EXPECT_EQ(created["modes"]["com1"]["description"], "COM1");
+    EXPECT_TRUE(fs::exists(testConfigDir / "New_Plane.json"));
 }
 
-TEST_F(ConfigManagerTest, LoadConfigs_PopulatesNameFromFilenameIfMissing) {
-    CreateTestConfig("my-cool-config.json", {{"aircraft", {"CoolPlane"}}});
-    CreateTestConfig("with-name.json", {{"name", "Explicit Name"}, {"aircraft", {"OtherPlane"}}});
+TEST_F(ConfigManagerTest, LoadOrCreateForAircraft_SkipsStubCreationWhenPrimaryHasInvalidJson) {
+    CreateTestConfig("generic.json", {{"fallback", true}, {"modes", nlohmann::json::object()}, {"output", nlohmann::json::object()}});
+    {
+        std::ofstream bad(testConfigDir / "Broken_Plane.json");
+        bad << "{ invalid json ";
+    }
 
     ConfigManager manager;
     manager.LoadConfigs(testConfigDir.string(), mockSdk);
 
-    auto config1 = manager.GetConfigForAircraft("CoolPlane", mockSdk);
-    EXPECT_EQ(config1["name"], "my-cool-config");
+    auto stub = manager.LoadOrCreateForAircraft("Aircraft/Broken/Broken.acf", "Broken Plane", mockSdk);
+    EXPECT_EQ(stub["aircraft_name"], "Broken Plane");
 
-    auto config2 = manager.GetConfigForAircraft("OtherPlane", mockSdk);
-    EXPECT_EQ(config2["name"], "Explicit Name");
+    // Ensure no duplicate hashed file was created and Broken_Plane.json was not overwritten
+    int jsonCount = 0;
+    for (const auto& entry : fs::directory_iterator(testConfigDir)) {
+        if (entry.path().extension() == ".json") ++jsonCount;
+    }
+    EXPECT_EQ(jsonCount, 2);
 }
 
-TEST_F(ConfigManagerTest, LoadConfigs_VerifiesOutputSectionAtRoot) {
-    CreateTestConfig("ok.json", {
-        {"name", "OK"},
-        {"aircraft", {"OKPlane"}},
-        {"modes", {}},
-        {"output", {}}
+TEST_F(ConfigManagerTest, ListSavedAircraft_ExcludesFallbackAndSortsByName) {
+    CreateTestConfig("generic.json", {{"fallback", true}, {"name", "Generic"}});
+    CreateTestConfig("b.json", {{"aircraft_relative_path", "Aircraft/B.acf"}, {"aircraft_name", "Zulu"}});
+    CreateTestConfig("a.json", {{"aircraft_relative_path", "Aircraft/A.acf"}, {"aircraft_name", "Alpha"}});
+
+    ConfigManager manager(testConfigDir);
+    auto list = manager.ListSavedAircraft(mockSdk);
+    ASSERT_EQ(list.size(), 2u);
+    EXPECT_EQ(list[0].aircraftName, "Alpha");
+    EXPECT_EQ(list[1].aircraftName, "Zulu");
+}
+
+TEST_F(ConfigManagerTest, CopyConfigFrom_CopiesModesAndOptionallyLedsWithoutChangingIdentity) {
+    CreateTestConfig("generic.json", {
+        {"fallback", true},
+        {"modes", {{"com1", {{"description", "Generic"}}}}},
+        {"output", {{"ap", {{"conditions", nlohmann::json::array()}}}}}
     });
-    
-    CreateTestConfig("bad_nesting.json", {
-        {"name", "Bad"},
-        {"aircraft", {"BadPlane"}},
-        {"modes", {
-            {"output", {}}
-        }}
+    CreateTestConfig("src.json", {
+        {"aircraft_relative_path", "Aircraft/Src.acf"},
+        {"aircraft_name", "Source Plane"},
+        {"modes", {{"nav1", {{"description", "SrcNav1"}}}}},
+        {"output", {{"hdg", {{"conditions", nlohmann::json::array()}}}}}
     });
 
     ConfigManager manager;
     manager.LoadConfigs(testConfigDir.string(), mockSdk);
 
-    auto okConfig = manager.GetConfigForAircraft("OKPlane", mockSdk);
-    EXPECT_TRUE(okConfig.contains("output"));
-    EXPECT_TRUE(okConfig.contains("modes"));
+    nlohmann::json dest = {
+        {"aircraft_relative_path", "Aircraft/Dest.acf"},
+        {"aircraft_name", "Dest Plane"},
+        {"name", "Dest Plane"},
+        {"modes", nlohmann::json::object()},
+        {"output", {{"vs", {{"conditions", nlohmann::json::array()}}}}}
+    };
 
-    auto badConfig = manager.GetConfigForAircraft("BadPlane", mockSdk);
-    EXPECT_TRUE(badConfig.contains("modes"));
-    // In the bad one, output is INSIDE modes, not at root.
-    EXPECT_FALSE(badConfig.contains("output"));
-    EXPECT_TRUE(badConfig["modes"].contains("output"));
+    ASSERT_TRUE(manager.CopyConfigFrom("Aircraft/Src.acf", dest, false, mockSdk));
+    EXPECT_EQ(dest["aircraft_relative_path"], "Aircraft/Dest.acf");
+    EXPECT_EQ(dest["aircraft_name"], "Dest Plane");
+    EXPECT_TRUE(dest["modes"].contains("nav1"));
+    EXPECT_TRUE(dest["output"].contains("vs"));
+    EXPECT_FALSE(dest["output"].contains("hdg"));
+
+    ASSERT_TRUE(manager.CopyConfigFrom("Aircraft/Src.acf", dest, true, mockSdk));
+    EXPECT_TRUE(dest["output"].contains("hdg"));
+    EXPECT_FALSE(dest["output"].contains("vs"));
 }

@@ -113,10 +113,11 @@ docker run --rm \
         cp -v /source/install.sh /output/install.sh
         cp -v /source/LICENSE /output/LICENSE
         cp -v /source/NOTICE /output/NOTICE
-        # Replace configs entirely. cp into an existing destination directory nests
-        # as /output/configs/configs and leaves stale top-level JSON files behind.
+        # Replace configs and ui entirely.
         rm -rf /output/configs
         cp -rv /source/configs /output/configs
+        rm -rf /output/ui
+        cp -rv /source/ui /output/ui
         echo ""
         echo "Build complete!"
         echo ""

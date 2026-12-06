@@ -16,6 +16,8 @@
 
 #pragma once
 #include <string>
+#include <vector>
+#include "catalog/SimulatorCatalog.h"
 
 // Dataref types from XPLMDataAccess.h
 enum class DataRefType {
@@ -53,6 +55,9 @@ public:
     virtual float GetDatafArray(void* dataRef, int index) = 0;
     virtual void SetDatafArray(void* dataRef, float value, int index) = 0;
     virtual int GetDatab(void* dataRef, void* outData, int offset, int maxLength) = 0;
+    virtual double GetDatad(void* /*dataRef*/) { return 0.0; }
+    virtual bool CanWriteDataRef(void* /*dataRef*/) { return false; }
+    virtual std::vector<ifr1::catalog::CatalogEntry> EnumerateLiveDataRefs() { return {}; }
 
     // Commands
     virtual void* FindCommand(const char* name) = 0;

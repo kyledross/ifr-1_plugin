@@ -1,8 +1,8 @@
 {
-  "name": "Piper Cub",
-  "aircraft": [
-    "PA-18"
-  ],
+  "name": "Beechcraft Baron 58",
+  "aircraft_name": "Beechcraft Baron 58",
+  "aircraft_relative_path": "Aircraft/Laminar Research/Beechcraft Baron 58/Baron_58.acf",
+  "debug": false,
   "modes": {
     "com1": {
       "outer-knob": {
@@ -346,7 +346,7 @@
             {
               "type": "dataref-adjust",
               "value": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot",
-              "adjustment": -10.0,
+              "adjustment": 10.0,
               "min": 0.0,
               "max": 359.0,
               "limit-type": "wrap"
@@ -359,7 +359,7 @@
             {
               "type": "dataref-adjust",
               "value": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot",
-              "adjustment": 10.0,
+              "adjustment": -10.0,
               "min": 0.0,
               "max": 359.0,
               "limit-type": "wrap"
@@ -374,7 +374,7 @@
             {
               "type": "dataref-adjust",
               "value": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot",
-              "adjustment": -1.0,
+              "adjustment": 1.0,
               "min": 0.0,
               "max": 359.0,
               "limit-type": "wrap"
@@ -387,7 +387,7 @@
             {
               "type": "dataref-adjust",
               "value": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot",
-              "adjustment": 1.0,
+              "adjustment": -1.0,
               "min": 0.0,
               "max": 359.0,
               "limit-type": "wrap"
@@ -454,14 +454,342 @@
         }
       }
     },
+    "fms1": {
+      "outer-knob": {
+        "rotate-clockwise": {
+          "description": "Cycles forward through page groups on the G1000 PFD.",
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n1_chapter_up"
+            }
+          ]
+        },
+        "rotate-counterclockwise": {
+          "description": "Cycles backward through page groups on the G1000 PFD.",
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n1_chapter_dn"
+            }
+          ]
+        }
+      },
+      "inner-knob": {
+        "rotate-clockwise": {
+          "description": "Cycles forward through pages within a group on the G1000 PFD.",
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n1_page_up"
+            }
+          ]
+        },
+        "rotate-counterclockwise": {
+          "description": "Cycles backward through pages within a group on the G1000 PFD.",
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n1_page_dn"
+            }
+          ]
+        }
+      },
+      "direct-to": {
+        "short-press": {
+          "description": "Activates the Direct-To function on the G1000 PFD.",
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n1_direct"
+            }
+          ]
+        }
+      },
+      "menu": {
+        "short-press": {
+          "description": "Opens the menu on the G1000 PFD.",
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n1_menu"
+            }
+          ]
+        }
+      },
+      "clr": {
+        "short-press": {
+          "description": "Clears entries or closes the active window on the G1000 PFD.",
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n1_clr"
+            }
+          ]
+        }
+      },
+      "ent": {
+        "short-press": {
+          "description": "Confirms selections or entries on the G1000 PFD.",
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n1_ent"
+            }
+          ]
+        }
+      },
+      "cdi": {
+        "short-press": {
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n1_cdi"
+            }
+          ]
+        }
+      },
+      "obs": {
+        "short-press": {
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n1_obs"
+            }
+          ]
+        }
+      },
+      "msg": {
+        "short-press": {
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n1_msg"
+            }
+          ]
+        }
+      },
+      "fpl": {
+        "short-press": {
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n1_fpl"
+            }
+          ]
+        }
+      },
+      "vnav": {
+        "short-press": {
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n1_vnav",
+              "continue-to-next-action": true
+            },
+            {
+              "type": "sound",
+              "value": "Resources/sounds/systems/click.wav"
+            }
+          ]
+        }
+      },
+      "proc": {
+        "short-press": {
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n1_proc"
+            }
+          ]
+        }
+      },
+      "inner-knob-button": {
+        "short-press": {
+          "description": "Toggles the FMS cursor.",
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n1_cursor"
+            }
+          ]
+        }
+      }
+    },
+    "fms2": {
+      "outer-knob": {
+        "rotate-clockwise": {
+          "description": "Cycles forward through page groups on the G1000 PFD 2.",
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n2_chapter_up"
+            }
+          ]
+        },
+        "rotate-counterclockwise": {
+          "description": "Cycles backward through page groups on the G1000 PFD 2.",
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n2_chapter_dn"
+            }
+          ]
+        }
+      },
+      "inner-knob": {
+        "rotate-clockwise": {
+          "description": "Cycles forward through pages within a group on the G1000 PFD 2.",
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n2_page_up"
+            }
+          ]
+        },
+        "rotate-counterclockwise": {
+          "description": "Cycles backward through pages within a group on the G1000 PFD 2.",
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n2_page_dn"
+            }
+          ]
+        }
+      },
+      "direct-to": {
+        "short-press": {
+          "description": "Activates the Direct-To function on the G1000 PFD 2.",
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n2_direct"
+            }
+          ]
+        }
+      },
+      "menu": {
+        "short-press": {
+          "description": "Opens the menu on the G1000 PFD 2.",
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n2_menu"
+            }
+          ]
+        }
+      },
+      "clr": {
+        "short-press": {
+          "description": "Clears entries or closes the active window on the G1000 PFD 2.",
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n2_clr"
+            }
+          ]
+        }
+      },
+      "ent": {
+        "short-press": {
+          "description": "Confirms selections or entries on the G1000 PFD 2.",
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n2_ent"
+            }
+          ]
+        }
+      },
+      "cdi": {
+        "short-press": {
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n2_cdi"
+            }
+          ]
+        }
+      },
+      "obs": {
+        "short-press": {
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n2_obs"
+            }
+          ]
+        }
+      },
+      "msg": {
+        "short-press": {
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n2_msg"
+            }
+          ]
+        }
+      },
+      "fpl": {
+        "short-press": {
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n2_fpl"
+            }
+          ]
+        }
+      },
+      "vnav": {
+        "short-press": {
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n2_vnav",
+              "continue-to-next-action": true
+            },
+            {
+              "type": "sound",
+              "value": "Resources/sounds/systems/click.wav"
+            }
+          ]
+        }
+      },
+      "proc": {
+        "short-press": {
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n2_proc"
+            }
+          ]
+        }
+      },
+      "inner-knob-button": {
+        "short-press": {
+          "description": "Toggles the FMS cursor.",
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/GPS/g430n2_cursor"
+            }
+          ]
+        }
+      }
+    },
     "ap": {
       "outer-knob": {
         "rotate-clockwise": {
           "description": "Increases the autopilot pre-selected altitude.",
           "actions": [
             {
-              "type": "command",
-              "value": "sim/autopilot/altitude_up"
+              "type": "dataref-adjust",
+              "value": "sim/cockpit/autopilot/altitude",
+              "adjustment": 100.0,
+              "min": 0.0,
+              "max": 40000.0,
+              "limit-type": "clamp"
             }
           ]
         },
@@ -469,8 +797,12 @@
           "description": "Decreases the autopilot pre-selected altitude.",
           "actions": [
             {
-              "type": "command",
-              "value": "sim/autopilot/altitude_down"
+              "type": "dataref-adjust",
+              "value": "sim/cockpit/autopilot/altitude",
+              "adjustment": -100.0,
+              "min": 0.0,
+              "max": 40000.0,
+              "limit-type": "clamp"
             }
           ]
         }
@@ -480,8 +812,12 @@
           "description": "Increases the autopilot target airspeed while in flight level change (FLC) mode. Increases the autopilot target vertical speed.",
           "actions": [
             {
-              "type": "command",
-              "value": "sim/autopilot/vertical_speed_up"
+              "type": "dataref-adjust",
+              "value": "sim/cockpit/autopilot/vertical_velocity",
+              "adjustment": 100.0,
+              "min": -5000.0,
+              "max": 5000.0,
+              "limit-type": "clamp"
             }
           ]
         },
@@ -489,19 +825,12 @@
           "description": "Decreases the autopilot target airspeed while in flight level change (FLC) mode. Decreases the autopilot target vertical speed.",
           "actions": [
             {
-              "type": "command",
-              "value": "sim/autopilot/vertical_speed_down"
-            }
-          ]
-        }
-      },
-      "swap": {
-        "short-press": {
-          "description": "Toggles the autopilot flight level change (FLC) mode.",
-          "actions": [
-            {
-              "type": "command",
-              "value": "sim/autopilot/flight_level_change"
+              "type": "dataref-adjust",
+              "value": "sim/cockpit/autopilot/vertical_velocity",
+              "adjustment": -100.0,
+              "min": -5000.0,
+              "max": 5000.0,
+              "limit-type": "clamp"
             }
           ]
         }
@@ -557,6 +886,15 @@
             {
               "type": "command",
               "value": "sim/autopilot/altitude_hold"
+            }
+          ]
+        },
+        "long-press": {
+          "description": "Toggles the flight level change mode on the G1000 PFD.",
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/autopilot/climb"
             }
           ]
         }
@@ -677,6 +1015,26 @@
             {
               "type": "command",
               "value": "sim/transponder/transponder_ident"
+            }
+          ]
+        }
+      },
+      "outer-knob": {
+        "rotate-clockwise": {
+          "description": "Cycles forward through transponder modes (STBY, ON, ALT).",
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/transponder/transponder_up"
+            }
+          ]
+        },
+        "rotate-counterclockwise": {
+          "description": "Cycles backward through transponder modes (STBY, ON, ALT).",
+          "actions": [
+            {
+              "type": "command",
+              "value": "sim/transponder/transponder_dn"
             }
           ]
         }
