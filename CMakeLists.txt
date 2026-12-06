@@ -98,9 +98,6 @@ add_library(ifr1flex SHARED
     src/plugin_main.cpp
     src/ui/BrowserWindow.cpp
     src/ui/BrowserWindow.h
-    src/ui/QuickReferenceWindow.cpp
-    src/ui/QuickReferenceWindow.h
-    src/ui/ScrollbarHelper.h
 )
 target_include_directories(ifr1flex PRIVATE
     src

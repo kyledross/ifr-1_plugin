@@ -19,7 +19,6 @@
 #include <memory>
 #include <string>
 
-#include "XPLMDisplay.h"
 #include "XPLMMenus.h"
 #include "XPLMPlugin.h"
 #include "XPLMProcessing.h"
@@ -37,7 +36,6 @@
 #include "core/SettingsManager.h"
 #include "ui/BrowserBridge.h"
 #include "ui/BrowserWindow.h"
-#include "ui/QuickReferenceWindow.h"
 
 namespace fs = std::filesystem;
 
@@ -65,8 +63,7 @@ static XPLMFlightLoopID gFlightLoop = nullptr;
 static XPLMCommandRef gToggleConfigCmd = nullptr;
 
 // Menu
-static XPLMMenuID gSubMenu = nullptr;
-static int gSubMenuIndex = -1;
+static int gMenuItemIndex = -1;
 
 // UI state tracking
 static bool gPrevUiVisible = false;
@@ -129,15 +126,6 @@ static int ToggleConfigCommandHandler(XPLMCommandRef /*inCommand*/,
         gBrowserWindow->Toggle();
     }
     return 0;
-}
-
-static void MenuHandler(void* /*inMenuRef*/, void* inItemRef) {
-    auto item = reinterpret_cast<intptr_t>(inItemRef);
-    if (item == 2) {
-        ui::quick_ref::Show(gCurrentConfig);
-    } else if (item == 3 && gBrowserWindow) {
-        gBrowserWindow->Toggle();
-    }
 }
 
 static float FlightLoopCallback(float /*inElapsedSinceLastCall*/, float /*inElapsedTimeSinceLastFlightLoop*/, int inCounter, void* /*inRefcon*/) {
@@ -337,13 +325,8 @@ PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc) {
         XPLMRegisterCommandHandler(gToggleConfigCmd, ToggleConfigCommandHandler, 1, nullptr);
     }
 
-    if (XPLMMenuID pluginsMenu = XPLMFindPluginsMenu()) {
-        gSubMenuIndex = XPLMAppendMenuItem(pluginsMenu, "IFR-1 Controller", nullptr, 0);
-        gSubMenu = XPLMCreateMenu("IFR-1 Controller", pluginsMenu, gSubMenuIndex, MenuHandler, nullptr);
-        if (gSubMenu) {
-            XPLMAppendMenuItem(gSubMenu, "Settings...", reinterpret_cast<void*>(3), 0);
-            XPLMAppendMenuItem(gSubMenu, "Quick Reference...", reinterpret_cast<void*>(2), 0);
-        }
+    if (XPLMMenuID pluginsMenu = XPLMFindPluginsMenu(); pluginsMenu && gToggleConfigCmd) {
+        gMenuItemIndex = XPLMAppendMenuItemWithCommand(pluginsMenu, "IFR-1 Config", gToggleConfigCmd);
     }
 
     return 1;
@@ -365,7 +348,6 @@ PLUGIN_API void XPluginStop(void) {
         gToggleConfigCmd = nullptr;
     }
 
-    ui::quick_ref::Close();
     if (gBrowserWindow) {
         gBrowserWindow->Destroy();
         gBrowserWindow.reset();
@@ -374,10 +356,11 @@ PLUGIN_API void XPluginStop(void) {
     gCommandFetcher.reset();
     gCatalog.reset();
 
-    if (gSubMenu) {
-        XPLMDestroyMenu(gSubMenu);
-        gSubMenu = nullptr;
-        gSubMenuIndex = -1;
+    if (gMenuItemIndex >= 0) {
+        if (XPLMMenuID pluginsMenu = XPLMFindPluginsMenu()) {
+            XPLMRemoveMenuItem(pluginsMenu, gMenuItemIndex);
+        }
+        gMenuItemIndex = -1;
     }
 
     gOutputProcessor.reset();
@@ -400,7 +383,6 @@ PLUGIN_API void XPluginDisable(void) {
         gFlightLoop = nullptr;
     }
 
-    ui::quick_ref::Close();
     if (gBrowserWindow) {
         gBrowserWindow->Hide();
     }

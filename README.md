@@ -145,9 +145,6 @@ The plugin comes with pre-configured support for several aircraft:
 ### Adding New Aircraft
 You can add support for any aircraft by creating a new JSON file in the `Resources/plugins/ifr1flex/configs/` directory. For detailed instructions on how to create these configurations, see the [Aircraft Configuration Guide](documentation/aircraft_configs.md).
 
-### Quick Reference
-A quick-reference guide for the aircraft you are using can be found in the Plugins menu of X-Plane.
-
 ## Functionality
 While the specific behavior of each button and knob is defined by the JSON configuration, most default configs follow a standard layout:
 
@@ -157,7 +154,7 @@ While the specific behavior of each button and knob is defined by the JSON confi
 - **LEDs**: The LEDs at the bottom show the status of the corresponding autopilot modes (e.g., AP engaged, ALT hold, etc.).
 
 ## Settings
-The plugin includes a Settings menu where you can customize its behavior. You can access it via the X-Plane menu: **Plugins** -> **IFR-1 Controller** -> **Settings...**.
+The plugin includes a Settings menu where you can customize its behavior. You can access it via the X-Plane menu: **Plugins** -> **IFR-1 Config**.
 
 The following options are currently available:
 
