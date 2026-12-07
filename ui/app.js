@@ -588,6 +588,7 @@
 
       const contLbl = document.createElement("label");
       contLbl.className = "checkbox-inline";
+      contLbl.title = "Continue evaluating subsequent actions even if this action matches and executes";
       const contChk = document.createElement("input");
       contChk.type = "checkbox";
       contChk.checked = Boolean(cond["continue-to-next-action"]);
