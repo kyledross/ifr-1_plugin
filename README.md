@@ -65,9 +65,9 @@ The script will:
 After the installation is finished, connect your IFR-1 device and launch X-Plane 12. The plugin will automatically detect your hardware and load the appropriate configuration for your aircraft.
 
 ## Updates
-To update to a newer version, simply download the new release and run the `install.sh` script again. It will replace the existing plugin and update the default configurations.
+To update to a newer version, simply download the new release and run the `install.sh` script again. It will replace the existing plugin and UI assets, install any new default configurations, and preserve your existing configuration files and `settings.json`.
 
-> **Note:** If you are upgrading from a version earlier than `2026.12.06`, any customizations you made to your existing configuration files will be lost.
+> **Note:** If you are upgrading from a version earlier than `2026.12.06`, older v1 configuration files use the legacy `"aircraft"` pattern array rather than `"aircraft_relative_path"` and will not be matched automatically. You can migrate custom v1 bindings by adding `"aircraft_relative_path"` (or copying their `"modes"` and `"output"` sections into the newly generated per-aircraft config).
 
 ## Building and Development
 

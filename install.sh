@@ -255,8 +255,14 @@ TARGET_PLUGIN="$PLUGIN_DIR/ifr1flex.xpl"
 info "Installing IFR-1 Flight Controller Plugin to X-Plane..."
 
 # Create the plugin directory
+PLUGIN_BASE_EXISTED=false
+if [ -d "$PLUGIN_BASE_DIR" ]; then
+    PLUGIN_BASE_EXISTED=true
+fi
 if mkdir -p "$PLUGIN_DIR"; then
-    CLEANUP_ACTIONS="rm -rf '$PLUGIN_BASE_DIR'; $CLEANUP_ACTIONS"
+    if [ "$PLUGIN_BASE_EXISTED" != true ]; then
+        CLEANUP_ACTIONS="rm -rf '$PLUGIN_BASE_DIR'; $CLEANUP_ACTIONS"
+    fi
     success "Created plugin directory: $PLUGIN_DIR"
 else
     error "Failed to create plugin directory: $PLUGIN_DIR"
@@ -290,16 +296,31 @@ else
     warning "UI directory not found at $UI_SRC_DIR."
 fi
 
-# Copy configurations
+# Copy configurations (preserving any existing user-customized configs)
 CONFIGS_SRC_DIR="$SCRIPT_DIR/configs"
 if [ -d "$CONFIGS_SRC_DIR" ]; then
     info "Installing aircraft configurations..."
     if mkdir -p "$CONFIGS_TARGET_DIR"; then
-        rm -f "$CONFIGS_TARGET_DIR"/*.json
-        if cp "$CONFIGS_SRC_DIR"/*.json "$CONFIGS_TARGET_DIR/"; then
-            success "Configurations copied to: $CONFIGS_TARGET_DIR"
-        else
+        copied_count=0
+        preserved_count=0
+        copy_failed=false
+        for cfg_file in "$CONFIGS_SRC_DIR"/*.json; do
+            [ -e "$cfg_file" ] || continue
+            cfg_name="$(basename "$cfg_file")"
+            if [ -e "$CONFIGS_TARGET_DIR/$cfg_name" ]; then
+                preserved_count=$((preserved_count + 1))
+            else
+                if cp "$cfg_file" "$CONFIGS_TARGET_DIR/$cfg_name"; then
+                    copied_count=$((copied_count + 1))
+                else
+                    copy_failed=true
+                fi
+            fi
+        done
+        if [ "$copy_failed" = true ]; then
             warning "Failed to copy some configuration files."
+        else
+            success "Configurations installed ($copied_count new, $preserved_count existing preserved) in: $CONFIGS_TARGET_DIR"
         fi
     else
         error "Failed to create configs directory: $CONFIGS_TARGET_DIR"
