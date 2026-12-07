@@ -67,6 +67,8 @@ After the installation is finished, connect your IFR-1 device and launch X-Plane
 ## Updates
 To update to a newer version, simply download the new release and run the `install.sh` script again. It will replace the existing plugin and update the default configurations.
 
+> **Note:** If you are upgrading from a version earlier than `2026.12.06`, any customizations you made to your existing configuration files will be lost.
+
 ## Building and Development
 
 If you prefer to build the plugin yourself, there are two primary ways to build the ifr1flex plugin: using Docker (recommended for a consistent environment) or building locally on your host machine.
