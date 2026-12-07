@@ -1,6 +1,8 @@
 # Aircraft Configuration Guide
 
-The IFR-1 Flex plugin uses JSON configuration files to map hardware events to X-Plane commands and datarefs. This guide explains the structure and available options for creating your own aircraft configurations.
+The IFR-1 Flex plugin uses JSON configuration files to map hardware events to X-Plane commands and datarefs.
+
+> **Note:** Most users can create and edit aircraft configurations interactively inside X-Plane via **Plugins** -> **IFR-1 Config**. This guide serves as a reference for the underlying JSON format.
 
 ## File Location and Loading
 
@@ -8,17 +10,30 @@ Configuration files must be placed in a directory named `configs` located in the
 
 ### Directory Structure
 ```
-Resources/plugins/IFR1_Flex/
-├── 64/
-│   └── lin.xpl (the plugin binary)
-└── configs/
-    ├── generic.json
-    ├── cessna_172.json
-    └── ...
+Resources/plugins/ifr1flex/
+├── lin_x64/
+│   └── ifr1flex.xpl (the plugin binary)
+├── ui/
+│   └── ... (IFR-1 Config browser UI assets)
+├── configs/
+│   ├── generic.json
+│   ├── Cessna_Skyhawk.json
+│   └── ...
+└── settings.json (global plugin settings)
 ```
 
 ### Aircraft Matching
-Each configuration file (except the fallback) must contain an `aircraft` array. The plugin matches these strings against the aircraft's `.acf` filename. If any string in the array matches (partial match), the configuration is loaded.
+Per-aircraft configurations created or saved by the plugin match the loaded aircraft by its exact relative path (`aircraft_relative_path`, with `aircraft_name` for display). When you load an aircraft that does not yet have a matching configuration, the plugin automatically creates a new per-aircraft JSON file in `configs/` using the fallback template (`generic.json`).
+
+```json
+{
+  "aircraft_relative_path": "Aircraft/Laminar Research/Cessna 172 SP/Cessna_172SP_G1000.acf",
+  "aircraft_name": "Cessna Skyhawk (G1000)",
+  "modes": { ... }
+}
+```
+
+For manually authored or shared configs, the legacy `aircraft` array is also supported. If any string in `aircraft` matches (partial match) against the aircraft's `.acf` relative path, that configuration is loaded:
 
 ```json
 {

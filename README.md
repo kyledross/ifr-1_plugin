@@ -21,16 +21,17 @@ Creating software takes time and tools.  If you find this plugin helpful, please
 ## Features
 
 - **Native Performance**: Written in C++ as a native X-Plane plugin for low latency and high reliability.
-- **Flexible JSON Configuration**: Define your own button mappings and LED logic in simple JSON files.
-- **Per-Aircraft Support**: The plugin automatically loads the correct configuration based on the aircraft you are flying.
+- **In-Simulator Configuration UI**: Edit per-aircraft button/knob mappings, LED rules, on-screen mode indicator settings, and debug logging directly inside X-Plane via the **IFR-1 Config** window, with command/dataref autocomplete and live hardware capture.
+- **Flexible JSON Configuration**: Define your own button mappings and LED logic in JSON files.
+- **Per-Aircraft Support**: Automatically loads the matching configuration for the loaded aircraft, or creates a new per-aircraft JSON config from the generic fallback template if none exists.
 - **Shifted States**: Supports a "shifted" state (toggled via long-press on the inner knob) to double the available controls in each mode.
 - **Dynamic LED Feedback**: LEDs are driven by aircraft state (datarefs), allowing for accurate status displays even for third-party aircraft.
-- **Expandable**: Add support for any new aircraft by simply dropping a new JSON file into the `configs` folder.
+- **Expandable**: Customize any aircraft in the **IFR-1 Config** window or edit/drop JSON files directly in the `configs` folder.
 
 ## Requirements
 
 ### Software
-- X-Plane 12.x on Linux (tested on X-Plane 12.4 running on Ubuntu 24.04 LTS)
+- X-Plane 12.4+ on Linux (tested on X-Plane 12.4 running on Ubuntu 24.04 LTS; X-Plane 12.4 / XPLM440 is required for the embedded browser configuration window)
 
 ### Hardware
 - Octavi IFR-1 USB controller
@@ -57,7 +58,7 @@ Disconnect your IFR-1 device, then run the installation script from the extracte
 
 The script will:
 - Locate your X-Plane installation automatically.
-- Copy the plugin and default configurations to the correct location.
+- Copy the plugin, configuration UI assets (`ui/`), and default configurations to the correct location.
 - Set up necessary `udev` rules so the plugin can communicate with the hardware without root permissions.
 
 ### 4. Start X-Plane
@@ -143,7 +144,7 @@ The plugin comes with pre-configured support for several aircraft:
 - **Generic Fallback**: A broad configuration that works with most standard X-Plane aircraft.
 
 ### Adding New Aircraft
-You can add support for any aircraft by creating a new JSON file in the `Resources/plugins/ifr1flex/configs/` directory. For detailed instructions on how to create these configurations, see the [Aircraft Configuration Guide](documentation/aircraft_configs.md).
+When you load an aircraft that does not yet have a dedicated configuration, the plugin automatically creates a per-aircraft JSON file in `Resources/plugins/ifr1flex/configs/` using the generic fallback template. You can then customize it directly inside X-Plane using the **IFR-1 Config** window, or edit the JSON file manually. For details on the JSON schema, see the [Aircraft Configuration Guide](documentation/aircraft_configs.md).
 
 ## Functionality
 While the specific behavior of each button and knob is defined by the JSON configuration, most default configs follow a standard layout:
@@ -153,19 +154,31 @@ While the specific behavior of each button and knob is defined by the JSON confi
 - **Autopilot Controls**: The buttons across the bottom and right are generally mapped to autopilot and FMS functions.
 - **LEDs**: The LEDs at the bottom show the status of the corresponding autopilot modes (e.g., AP engaged, ALT hold, etc.).
 
-## Settings
-The plugin includes a Settings menu where you can customize its behavior. You can access it via the X-Plane menu: **Plugins** -> **IFR-1 Config**.
+## Configuration UI (IFR-1 Config)
+The plugin provides an in-simulator configuration window. You can open or close it via:
+- The X-Plane menu: **Plugins** -> **IFR-1 Config**
+- The X-Plane command `com/kyleross/ifr1flex/toggle_config` (**Toggle IFR-1 Config Window**), which can be bound to a keyboard shortcut or joystick button.
 
-The following options are currently available:
+### Header & Hardware Capture
+The top bar shows the loaded aircraft name, an **Unsaved Changes** indicator when edits are pending, the IFR-1 connection status, the active primary mode, and the current shift state.
+- While the **IFR-1 Config** window is open, normal simulator actions from the IFR-1 are suppressed so that pressing a button or turning a knob on the hardware selects (or creates) that control's mapping row in the **Actions** tab.
+- When the IFR-1 controller is disconnected, a mode dropdown and clickable **Shift: Off / On** button appear in the header so you can switch modes and edit mappings offline.
 
-- **On-screen mode indication**: Controls whether and where mode changes are displayed on-screen. When you switch modes (e.g., from COM1 to HDG), the plugin can briefly show the new mode name. This is helpful if you have an IFR-1 with older firmware that does not support blinking mode buttons. Available options:
-  - **disabled**: No on-screen display (default)
-  - **lower-left**: Display in the bottom-left corner of the screen
-  - **lower-right**: Display in the bottom-right corner of the screen
-  - **upper-left**: Display in the top-left corner of the screen
-  - **upper-right**: Display in the top-right corner of the screen
+### Tabs
+- **Actions**: View and edit control mappings for the active mode and shift state.
+  - Set an optional **Mode Label** (displayed by the on-screen mode indicator).
+  - Add or remove mapping rows (`+ Add Mapping`) and configure one or more actions per event (`command`, `dataref-set`, `dataref-adjust`, `dataref-toggle`, or `sound`), with optional dataref conditions.
+  - Command and dataref fields provide autocomplete populated from `Commands.txt`, `DataRefs.txt`, live datarefs, and X-Plane's Local Web API.
+  - Use **Copy From** (with optional **Include LEDs**) to copy mappings from another saved aircraft configuration or the generic template into the current draft.
+- **LEDs**: Configure top-to-bottom condition rules (`solid` or `blink`) for the six bottom button LEDs (`ap`, `hdg`, `nav`, `apr`, `alt`, `vs`), with live dataref value readouts and rule evaluation previews.
+- **Indicator**:
+  - **On-Screen Mode Indicator (Global)**: Choose whether and where mode changes and shift-state toggles are briefly displayed on-screen (`disabled` by default, `lower-left`, `lower-right`, `upper-left`, or `upper-right`). This is useful for IFR-1 units with older firmware that does not support blinking mode buttons. Saved to `settings.json` in the plugin's directory.
+  - **Diagnostics (Per Aircraft)**: Toggle verbose debug logging to X-Plane's `Log.txt` for the currently loaded aircraft.
+- **About**: Displays plugin attribution, disclaimer, project support link/QR code, and the contents of `LICENSE` and `NOTICE`.
 
-Settings are saved automatically to a `settings.json` file located in the plugin's directory.
+### Saving & Discarding
+- **Save** validates the configuration, writes changes to disk (`configs/*.json` and `settings.json`), and applies them immediately without restarting X-Plane.
+- **Discard** reverts unsaved changes back to the last saved state.
 
 ## Troubleshooting
 
@@ -175,9 +188,9 @@ Settings are saved automatically to a `settings.json` file located in the plugin
 - Check X-Plane's `Log.txt` for messages from the `ifr1flex` plugin.
 
 ### Plugin Not Loading
-- Ensure you are running X-Plane 12 on Linux.
+- Ensure you are running X-Plane 12.4+ on Linux.
 - Check `Log.txt` for any error messages during plugin initialization.
-- Verify the plugin has been installed to `Resources/plugins/ifr1flex/lin_x64/ifr1flex.xpl`.
+- Verify the plugin binary is installed to `Resources/plugins/ifr1flex/lin_x64/ifr1flex.xpl` and that `Resources/plugins/ifr1flex/ui/` is present alongside it so the **IFR-1 Config** window can load.
 
 ## Support
 This plugin is a hobby project. If you encounter an issue or have a feature request, please open an issue on the [GitHub Issues](https://github.com/kyledross/ifr-1_plugin/issues) page.
