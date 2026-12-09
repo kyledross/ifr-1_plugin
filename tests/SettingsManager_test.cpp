@@ -129,3 +129,59 @@ TEST(SettingsManagerTest, GetStringReturnsDefaultWhenNotFound) {
     
     std::filesystem::remove(testPath);
 }
+
+TEST(SettingsManagerTest, CorruptFileIsPreservedBeforeNextSave) {
+    MockXPlaneSDKForSettings sdk;
+    EXPECT_CALL(sdk, Log(::testing::_, ::testing::_)).WillRepeatedly(::testing::Return());
+
+    const std::filesystem::path path = "corrupt_settings_test.json";
+    std::filesystem::remove(path);
+    std::filesystem::remove(path.string() + ".corrupt");
+    {
+        std::ofstream out(path);
+        out << "{ \"options\": [ {\"option-name\": ";
+    }
+
+    SettingsManager manager(path);
+    manager.Load(sdk);
+    EXPECT_EQ("disabled", manager.GetString("osd-position"));
+    EXPECT_TRUE(manager.Save(sdk));
+
+    std::ifstream preserved(path.string() + ".corrupt");
+    std::string content((std::istreambuf_iterator<char>(preserved)), std::istreambuf_iterator<char>());
+    EXPECT_NE(content.find("option-name"), std::string::npos);
+
+    std::filesystem::remove(path);
+    std::filesystem::remove(path.string() + ".corrupt");
+    std::filesystem::remove(path.string() + ".bak");
+}
+
+TEST(SettingsManagerTest, SaveKeepsBackupAndUnknownOptions) {
+    MockXPlaneSDKForSettings sdk;
+    EXPECT_CALL(sdk, Log(::testing::_, ::testing::_)).WillRepeatedly(::testing::Return());
+
+    const std::filesystem::path path = "backup_settings_test.json";
+    std::filesystem::remove(path);
+    std::filesystem::remove(path.string() + ".bak");
+    {
+        std::ofstream out(path);
+        out << R"({"options":[{"option-name":"osd-position","value":"upper-right"},)"
+               R"({"option-name":"future-option","value":"x"},)"
+               R"({"option-name":"typed","value":5}]})";
+    }
+
+    SettingsManager manager(path);
+    manager.Load(sdk);
+    EXPECT_EQ("upper-right", manager.GetString("osd-position"));
+    EXPECT_EQ("x", manager.GetString("future-option"));
+    EXPECT_TRUE(manager.Save(sdk));
+    EXPECT_TRUE(std::filesystem::exists(path.string() + ".bak"));
+
+    SettingsManager reloaded(path);
+    reloaded.Load(sdk);
+    EXPECT_EQ("x", reloaded.GetString("future-option"));
+    EXPECT_EQ("upper-right", reloaded.GetString("osd-position"));
+
+    std::filesystem::remove(path);
+    std::filesystem::remove(path.string() + ".bak");
+}

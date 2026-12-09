@@ -1494,11 +1494,15 @@
         renderActionsTab();
       }
     } else if (ev.type === "aircraftChanged") {
+      const discardedEdits = isAircraftDirty;
       if (ev.aircraftConfig) draftConfig = ev.aircraftConfig;
       if (Array.isArray(ev.savedAircraft)) savedAircraft = ev.savedAircraft;
       liveValues = {};
       markDirty(false);
       renderAll();
+      if (discardedEdits) {
+        setStatusText("Aircraft changed; unsaved edits to the previous aircraft were discarded.", true);
+      }
     } else if (ev.type === "windowVisibility") {
       if (ev.visible) {
         if (!isAircraftDirty && ev.aircraftConfig) draftConfig = ev.aircraftConfig;

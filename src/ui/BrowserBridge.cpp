@@ -264,21 +264,31 @@ std::string BrowserBridge::HandleSaveConfig(std::string_view jsonStr) {
         }
     }
 
-    if (req.contains("globalSettings") && req["globalSettings"].is_object()) {
-        const auto& gs = req["globalSettings"];
-        if (gs.contains("osd_position") && gs["osd_position"].is_string()) {
-            m_settingsManager.SetString("osd-position", gs["osd_position"].get<std::string>());
-            m_settingsManager.Save(m_sdk);
+    const bool hasAircraftPayload = req.contains("aircraftConfig") && req["aircraftConfig"].is_object();
+    if (hasAircraftPayload) {
+        if (st.aircraftRelativePath.empty()) {
+            return nlohmann::json{
+                {"ok", false},
+                {"error", "No active aircraft detected; configuration was not saved"},
+            }.dump();
+        }
+        // Refuse payloads that would replace a populated config with a malformed one.
+        const auto& incoming = req["aircraftConfig"];
+        for (const char* key : {"modes", "output"}) {
+            if (incoming.contains(key) && !incoming[key].is_object()) {
+                return nlohmann::json{
+                    {"ok", false},
+                    {"error", std::string("Invalid configuration: '") + key + "' must be an object"},
+                }.dump();
+            }
         }
     }
 
     nlohmann::json savedCfg = st.activeConfig;
-    if (req.contains("aircraftConfig") && req["aircraftConfig"].is_object()) {
+    if (hasAircraftPayload) {
         nlohmann::json nextCfg = req["aircraftConfig"];
         // Canonical active aircraft identity is owned by the simulator
-        if (!st.aircraftRelativePath.empty()) {
-            nextCfg["aircraft_relative_path"] = st.aircraftRelativePath;
-        }
+        nextCfg["aircraft_relative_path"] = st.aircraftRelativePath;
         if (!st.aircraftName.empty()) {
             nextCfg["aircraft_name"] = st.aircraftName;
             nextCfg["name"] = st.aircraftName;
@@ -286,12 +296,28 @@ std::string BrowserBridge::HandleSaveConfig(std::string_view jsonStr) {
         nextCfg.erase("fallback");
         nextCfg.erase("aircraft");
 
-        if (!st.aircraftRelativePath.empty() && !m_configManager.SaveAircraftConfig(nextCfg, m_sdk)) {
+        if (!m_configManager.SaveAircraftConfig(nextCfg, m_sdk)) {
             return nlohmann::json{{"ok", false}, {"error", "Failed to save aircraft configuration file"}}.dump();
         }
         savedCfg = std::move(nextCfg);
         if (m_onConfigSaved) {
             m_onConfigSaved(savedCfg);
+        }
+    }
+
+    if (req.contains("globalSettings") && req["globalSettings"].is_object()) {
+        const auto& gs = req["globalSettings"];
+        if (gs.contains("osd_position") && gs["osd_position"].is_string()) {
+            const std::string previous = m_settingsManager.GetString("osd-position", "disabled");
+            m_settingsManager.SetString("osd-position", gs["osd_position"].get<std::string>());
+            if (!m_settingsManager.Save(m_sdk)) {
+                m_settingsManager.SetString("osd-position", previous);
+                return nlohmann::json{
+                    {"ok", false},
+                    {"error", "Failed to save global settings file"},
+                    {"aircraftConfig", savedCfg},
+                }.dump();
+            }
         }
     }
 

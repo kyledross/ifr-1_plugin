@@ -111,6 +111,12 @@ TEST(BrowserBridgeTest, SaveRejectsStaleAircraftAndSavesValidConfig) {
     EXPECT_TRUE(callbackCalled);
     EXPECT_EQ(settingsMgr.GetString("osd-position"), "upper-right");
 
+    // Malformed payload is rejected
+    const std::string badRes = bridge.HandleSaveConfig(nlohmann::json{
+        {"aircraftConfig", {{"aircraft_relative_path", "Aircraft/C172.acf"}, {"modes", "oops"}}}
+    }.dump());
+    EXPECT_FALSE(nlohmann::json::parse(badRes)["ok"].get<bool>());
+
     // Legal text
     const std::string legalRes = bridge.HandleGetLegalText();
     const auto legalJson = nlohmann::json::parse(legalRes);

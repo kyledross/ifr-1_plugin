@@ -437,6 +437,15 @@ bool ConfigManager::WriteJsonAtomic(const fs::path& targetPath,
     }
 
     std::error_code ec;
+    // Retain the previous readable version as a one-step backup (".bak" is not
+    // loaded as a config). An unreadable existing file is preserved as ".corrupt".
+    if (fs::exists(targetPath, ec)) {
+        const bool readable = ReadJsonFile(targetPath, nullptr).has_value();
+        fs::copy_file(targetPath, targetPath.string() + (readable ? ".bak" : ".corrupt"),
+                      fs::copy_options::overwrite_existing, ec);
+    }
+
+    ec.clear();
     fs::rename(tempPath, targetPath, ec);
     if (ec) {
         fs::remove(tempPath, ec);

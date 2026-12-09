@@ -16,7 +16,9 @@
 
 #include "SettingsManager.h"
 #include "Logger.h"
+#include <algorithm>
 #include <fstream>
+#include <stdexcept>
 #include <nlohmann/json.hpp>
 
 using json = nlohmann::json;
@@ -32,48 +34,69 @@ void SettingsManager::Load(IXPlaneSDK& sdk) {
         return;
     }
 
+    json j;
     try {
-        std::ifstream file(m_path);
+        std::ifstream file(m_path, std::ios::binary);
         if (!file.is_open()) {
             IFR1_LOG_ERROR(sdk, "Could not open settings file for reading: {}", m_path.string());
             return;
         }
-
-        json j;
         file >> j;
-
-        if (j.contains("options") && j["options"].is_array()) {
-            for (const auto& item : j["options"]) {
-                std::string name = item.value("option-name", "");
-                if (name.empty()) continue;
-
-                auto idxIt = m_index.find(name);
-                if (idxIt != m_index.end()) {
-                    // Update the existing setting in place
-                    auto vecIt = std::find_if(m_settings.begin(), m_settings.end(), [&](const Setting& s) {
-                        return s.name == name;
-                    });
-                    if (vecIt != m_settings.end()) {
-                        vecIt->description = item.value("option-description", vecIt->description);
-                        vecIt->value = item.value("value", vecIt->value);
-                    }
-                } else {
-                    m_settings.push_back({
-                        name,
-                        item.value("option-description", ""),
-                        item.value("value", "false")
-                    });
-                }
-            }
-            RebuildIndex();
+        if (!j.is_object()) {
+            throw std::runtime_error("JSON root is not an object");
         }
-        IFR1_LOG_INFO(sdk, "Settings loaded from: {}", m_path.string());
     } catch (const std::exception& e) {
         IFR1_LOG_ERROR(sdk, "Error loading settings from {}: {}", m_path.string(), e.what());
+        // Keep a copy of the unreadable file so a later save cannot destroy it.
+        std::error_code ec;
+        const std::filesystem::path corruptPath = m_path.string() + ".corrupt";
+        std::filesystem::copy_file(m_path, corruptPath,
+                                   std::filesystem::copy_options::overwrite_existing, ec);
+        if (!ec) {
+            IFR1_LOG_ERROR(sdk, "Unreadable settings file preserved as: {}", corruptPath.string());
+        }
+        return;
     }
+
+    if (j.contains("options") && j["options"].is_array()) {
+        for (const auto& item : j["options"]) {
+            if (!item.is_object()) continue;
+            const std::string name = item.contains("option-name") && item["option-name"].is_string()
+                ? item["option-name"].get<std::string>() : std::string{};
+            if (name.empty()) continue;
+
+            const std::string description =
+                item.contains("option-description") && item["option-description"].is_string()
+                    ? item["option-description"].get<std::string>() : std::string{};
+            std::string value;
+            bool hasValue = false;
+            if (item.contains("value")) {
+                if (item["value"].is_string()) {
+                    value = item["value"].get<std::string>();
+                    hasValue = true;
+                } else if (item["value"].is_boolean()) {
+                    value = item["value"].get<bool>() ? "true" : "false";
+                    hasValue = true;
+                }
+            }
+
+            auto vecIt = std::find_if(m_settings.begin(), m_settings.end(), [&](const Setting& s) {
+                return s.name == name;
+            });
+            if (vecIt != m_settings.end()) {
+                if (!description.empty()) vecIt->description = description;
+                if (hasValue) vecIt->value = value;
+            } else {
+                // Unknown options are retained so they survive the next save.
+                m_settings.push_back({name, description, hasValue ? value : "false"});
+            }
+        }
+        RebuildIndex();
+    }
+    IFR1_LOG_INFO(sdk, "Settings loaded from: {}", m_path.string());
 }
 
-void SettingsManager::Save(IXPlaneSDK& sdk) {
+bool SettingsManager::Save(IXPlaneSDK& sdk) {
     try {
         json j;
         j["options"] = json::array();
@@ -95,7 +118,7 @@ void SettingsManager::Save(IXPlaneSDK& sdk) {
             std::ofstream file(tempPath, std::ios::binary | std::ios::trunc);
             if (!file.is_open()) {
                 IFR1_LOG_ERROR(sdk, "Could not open settings file for writing: {}", tempPath.string());
-                return;
+                return false;
             }
             file << j.dump(4) << '\n';
             file.flush();
@@ -103,7 +126,17 @@ void SettingsManager::Save(IXPlaneSDK& sdk) {
                 file.close();
                 std::filesystem::remove(tempPath, ec);
                 IFR1_LOG_ERROR(sdk, "Failed while writing settings file: {}", tempPath.string());
-                return;
+                return false;
+            }
+        }
+
+        // Retain the last readable settings file as a one-step backup.
+        if (std::filesystem::exists(m_path, ec)) {
+            std::ifstream existing(m_path, std::ios::binary);
+            json prev = json::parse(existing, nullptr, false);
+            if (prev.is_object()) {
+                std::filesystem::copy_file(m_path, m_path.string() + ".bak",
+                                           std::filesystem::copy_options::overwrite_existing, ec);
             }
         }
 
@@ -111,11 +144,13 @@ void SettingsManager::Save(IXPlaneSDK& sdk) {
         if (ec) {
             std::filesystem::remove(tempPath, ec);
             IFR1_LOG_ERROR(sdk, "Failed to rename temporary settings file to: {}", m_path.string());
-            return;
+            return false;
         }
         IFR1_LOG_INFO(sdk, "Settings saved to: {}", m_path.string());
+        return true;
     } catch (const std::exception& e) {
         IFR1_LOG_ERROR(sdk, "Error saving settings to {}: {}", m_path.string(), e.what());
+        return false;
     }
 }
 

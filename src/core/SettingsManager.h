@@ -31,7 +31,7 @@ class SettingsManager {
 public:
     explicit SettingsManager(std::filesystem::path settingsPath);
     void Load(IXPlaneSDK& sdk);
-    void Save(IXPlaneSDK& sdk);
+    bool Save(IXPlaneSDK& sdk);
     
     bool GetBool(const std::string& name, bool defaultValue = false) const;
     void SetBool(const std::string& name, bool value);
