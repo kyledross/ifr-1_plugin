@@ -2,6 +2,7 @@
 #include <gmock/gmock.h>
 #include <fstream>
 #include "DeviceHandler.h"
+#include "DbusModeBroadcaster.h"
 #include "SettingsManager.h"
 #include "IHardwareManager.h"
 #include "XPlaneSDK.h"
@@ -690,5 +691,83 @@ TEST(DeviceHandlerTest, Update_UsesNewButtonNamesInFMSMode) {
     testButton(3, IFR1::BitPosition::APR, "fpl_cmd");
     testButton(3, IFR1::BitPosition::ALT, "vnav_cmd");
     testButton(3, IFR1::BitPosition::VS, "proc_cmd");
+}
+
+TEST(DeviceHandlerTest, ModeMessageCallback_FiresWhenOsdDisabled) {
+    MockHardwareManager mockHw;
+    ::testing::NiceMock<MockXPlaneSDK> mockSdk;
+    EventProcessor eventProc(mockSdk);
+    OutputProcessor outputProc(mockSdk);
+
+    SettingsManager settings("test_mode_cb_disabled.json");
+    settings.SetString("osd-position", "disabled");
+
+    DeviceHandler handler(mockHw, eventProc, outputProc, settings, mockSdk, false);
+    std::vector<std::string> emitted;
+    handler.SetModeMessageCallback([&](const std::string& msg) { emitted.push_back(msg); });
+
+    EXPECT_CALL(mockHw, IsConnected()).WillRepeatedly(Return(true));
+    EXPECT_CALL(mockHw, Read(_, _, _)).WillRepeatedly(Return(0));
+    handler.ProcessHardware();
+
+    nlohmann::json config = {
+        {"modes", {
+            {"com1", {
+                {"description", "Lighting Controls"}
+            }}
+        }}
+    };
+    handler.ParseModeDescriptions(config);
+    outputProc.ParseOutputConfig(config);
+
+    // OSD is disabled so MeasureString must not be called, yet callback still fires.
+    EXPECT_CALL(mockSdk, MeasureString(_)).Times(0);
+    handler.Update(config, 1.0f);
+
+    ASSERT_EQ(emitted.size(), 1u);
+    EXPECT_EQ(emitted[0], "LIGHTING CONTROLS");
+}
+
+TEST(DeviceHandlerTest, ModeMessageCallback_FiresWithUppercaseModeKeyWhenOsdEnabled) {
+    MockHardwareManager mockHw;
+    ::testing::NiceMock<MockXPlaneSDK> mockSdk;
+    EventProcessor eventProc(mockSdk);
+    OutputProcessor outputProc(mockSdk);
+
+    SettingsManager settings("test_mode_cb_enabled.json");
+    settings.SetString("osd-position", "lower-left");
+
+    EXPECT_CALL(mockSdk, CreateWindowEx(_)).WillOnce(Return(reinterpret_cast<void*>(0x1234)));
+    DeviceHandler handler(mockHw, eventProc, outputProc, settings, mockSdk, false);
+    std::vector<std::string> emitted;
+    handler.SetModeMessageCallback([&](const std::string& msg) { emitted.push_back(msg); });
+
+    EXPECT_CALL(mockHw, IsConnected()).WillRepeatedly(Return(true));
+    EXPECT_CALL(mockHw, Read(_, _, _)).WillRepeatedly(Return(0));
+    handler.ProcessHardware();
+
+    nlohmann::json config = {
+        {"modes", {
+            {"com1", nlohmann::json::object()}
+        }}
+    };
+    handler.ParseModeDescriptions(config);
+    outputProc.ParseOutputConfig(config);
+
+    EXPECT_CALL(mockSdk, MeasureString(::testing::StrEq("COM1"))).WillRepeatedly(Return(40));
+    EXPECT_CALL(mockSdk, GetFontHeight()).WillRepeatedly(Return(20));
+    handler.Update(config, 1.0f);
+
+    ASSERT_EQ(emitted.size(), 1u);
+    EXPECT_EQ(emitted[0], "COM1");
+}
+
+TEST(DbusModeBroadcasterTest, LifecycleWithoutSessionBus) {
+    DbusModeBroadcaster broadcaster;
+    broadcaster.Start();
+    broadcaster.Publish("COM1");
+    broadcaster.Publish("");
+    broadcaster.Stop();
+    broadcaster.Stop();
 }
 }

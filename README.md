@@ -25,6 +25,7 @@ Creating software takes time and tools.  If you find this plugin helpful, please
 - **Flexible JSON Configuration**: Define your own button mappings and LED logic in JSON files.
 - **Per-Aircraft Support**: Automatically loads the matching configuration for the loaded aircraft, or creates a new per-aircraft JSON config from the generic fallback template if none exists.
 - **Shifted States**: Supports a "shifted" state (toggled via long-press on the inner knob) to double the available controls in each mode.
+- **D-Bus Mode Broadcast**: Broadcasts mode display messages over the Linux D-Bus session bus (`com.kyleross.ifr1flex.ModeDisplay` / `ModeMessage`) regardless of whether the on-screen display is enabled, allowing optional integration with `x52-plugin` to show IFR-1 mode changes on the X52 Pro MFD.
 - **Dynamic LED Feedback**: LEDs are driven by aircraft state (datarefs), allowing for accurate status displays even for third-party aircraft.
 - **Expandable**: Customize any aircraft in the **IFR-1 Config** window or edit/drop JSON files directly in the `configs` folder.
 
@@ -98,6 +99,7 @@ If you prefer to build natively on your host machine (e.g., for IDE integration 
 - **Libraries**:
   - `libudev-dev` (HID communication)
   - `libusb-1.0-0-dev` (USB support)
+  - `libdbus-1-dev` (D-Bus session bus broadcast)
   - `libgl1-mesa-dev` (OpenGL support)
 - **Python**: Python 3 with `Pillow` (PIL) for resource embedding tools.
 
@@ -113,6 +115,7 @@ sudo apt update && sudo apt install -y \
     pkg-config \
     libudev-dev \
     libusb-1.0-0-dev \
+    libdbus-1-dev \
     libgl1-mesa-dev \
     python3 \
     python3-pil

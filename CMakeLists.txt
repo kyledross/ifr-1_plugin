@@ -17,8 +17,10 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # 3. External Libraries (X-Plane SDK, Google Test, JSON, hidapi)
 include(FetchContent)
+find_package(PkgConfig REQUIRED)
 find_package(Threads REQUIRED)
 find_package(OpenGL REQUIRED)
+pkg_check_modules(DBUS REQUIRED IMPORTED_TARGET dbus-1)
 
 FetchContent_Declare(
   xpsdk
@@ -65,6 +67,8 @@ add_library(ifr1flex_core STATIC
         src/core/HIDManager.cpp
         src/core/OutputProcessor.cpp
         src/core/DeviceHandler.cpp
+        src/core/DbusModeBroadcaster.cpp
+        src/core/DbusModeBroadcaster.h
         src/core/ModeDisplay.cpp
         src/core/SettingsManager.cpp
         src/core/SettingsManager.h
@@ -90,6 +94,7 @@ target_include_directories(ifr1flex_core PUBLIC
 target_link_libraries(ifr1flex_core PUBLIC
     nlohmann_json::nlohmann_json
     hidapi::hidapi
+    PkgConfig::DBUS
     Threads::Threads
 )
 

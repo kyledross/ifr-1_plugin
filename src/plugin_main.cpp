@@ -25,6 +25,7 @@
 #include "XPLMUtilities.h"
 
 #include "ConfigManager.h"
+#include "DbusModeBroadcaster.h"
 #include "DeviceHandler.h"
 #include "EventProcessor.h"
 #include "HIDManager.h"
@@ -46,6 +47,7 @@ static std::unique_ptr<EventProcessor> gEventProcessor;
 static std::unique_ptr<OutputProcessor> gOutputProcessor;
 static std::unique_ptr<HIDManager> gHIDManager;
 static std::unique_ptr<SettingsManager> gSettingsManager;
+static std::unique_ptr<DbusModeBroadcaster> gDbusBroadcaster;
 static std::unique_ptr<DeviceHandler> gDeviceHandler;
 static std::unique_ptr<ifr1::catalog::SimulatorCatalog> gCatalog;
 static std::unique_ptr<ifr1::catalog::WebApiCommandFetcher> gCommandFetcher;
@@ -70,6 +72,22 @@ static bool gPrevUiVisible = false;
 static bool gPrevConnected = false;
 static IFR1::Mode gPrevMode = IFR1::Mode::COM1;
 static bool gPrevShifted = false;
+
+static void WireDeviceHandlerCallbacks() {
+    if (!gDeviceHandler) {
+        return;
+    }
+    gDeviceHandler->SetUiEventCallback([](const UiHardwareEvent& ev) {
+        if (gBrowserWindow) {
+            gBrowserWindow->NotifyHardwareEvent(ev);
+        }
+    });
+    gDeviceHandler->SetModeMessageCallback([](const std::string& message) {
+        if (gDbusBroadcaster) {
+            gDbusBroadcaster->Publish(message);
+        }
+    });
+}
 
 static fs::path ResolvePluginRoot() {
     char pluginPath[1024] = {};
@@ -268,6 +286,7 @@ PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc) {
     gEventProcessor = std::make_unique<EventProcessor>(*gSDK);
     gOutputProcessor = std::make_unique<OutputProcessor>(*gSDK);
     gHIDManager = std::make_unique<HIDManager>();
+    gDbusBroadcaster = std::make_unique<DbusModeBroadcaster>();
     gDeviceHandler = std::make_unique<DeviceHandler>(
         *gHIDManager, *gEventProcessor, *gOutputProcessor, *gSettingsManager, *gSDK);
 
@@ -312,11 +331,7 @@ PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc) {
     const fs::path uiHtmlPath = gPluginRoot / "ui" / "index.html";
     gBrowserWindow = std::make_unique<ifr1::ui::BrowserWindow>(uiHtmlPath.string(), *gBridge);
 
-    gDeviceHandler->SetUiEventCallback([](const UiHardwareEvent& ev) {
-        if (gBrowserWindow) {
-            gBrowserWindow->NotifyHardwareEvent(ev);
-        }
-    });
+    WireDeviceHandlerCallbacks();
 
     gToggleConfigCmd = XPLMCreateCommand(
         "com/kyleross/ifr1flex/toggle_config",
@@ -337,6 +352,10 @@ PLUGIN_API void XPluginStop(void) {
         gCommandFetcher->Stop();
     }
     gDeviceHandler.reset();
+    if (gDbusBroadcaster) {
+        gDbusBroadcaster->Stop();
+        gDbusBroadcaster.reset();
+    }
     gHIDManager.reset();
     if (gFlightLoop) {
         XPLMDestroyFlightLoop(gFlightLoop);
@@ -374,6 +393,9 @@ PLUGIN_API void XPluginDisable(void) {
         gDeviceHandler->ClearLEDs();
         gDeviceHandler.reset();
     }
+    if (gDbusBroadcaster) {
+        gDbusBroadcaster->Stop();
+    }
     if (gHIDManager) {
         gHIDManager.reset();
     }
@@ -392,15 +414,15 @@ PLUGIN_API int XPluginEnable(void) {
     if (!gHIDManager) {
         gHIDManager = std::make_unique<HIDManager>();
     }
+    if (!gDbusBroadcaster) {
+        gDbusBroadcaster = std::make_unique<DbusModeBroadcaster>();
+    }
+    gDbusBroadcaster->Start();
     if (!gDeviceHandler) {
         gDeviceHandler = std::make_unique<DeviceHandler>(
             *gHIDManager, *gEventProcessor, *gOutputProcessor, *gSettingsManager, *gSDK);
-        gDeviceHandler->SetUiEventCallback([](const UiHardwareEvent& ev) {
-            if (gBrowserWindow) {
-                gBrowserWindow->NotifyHardwareEvent(ev);
-            }
-        });
     }
+    WireDeviceHandlerCallbacks();
 
     gCurrentAircraftPath.clear();
     gCurrentAircraftName.clear();

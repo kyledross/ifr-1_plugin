@@ -81,6 +81,7 @@ public:
     void SetUiSuppressed(bool suppressed);
     [[nodiscard]] bool IsUiSuppressed() const { return m_uiSuppressed; }
     void SetUiEventCallback(std::function<void(const UiHardwareEvent&)> cb);
+    void SetModeMessageCallback(std::function<void(const std::string&)> cb);
 
     [[nodiscard]] bool IsConnected() const { return m_isConnected.load(); }
     [[nodiscard]] IFR1::Mode CurrentMode() const { return m_currentMode; }
@@ -142,4 +143,5 @@ private:
 
     bool m_uiSuppressed = false;
     std::function<void(const UiHardwareEvent&)> m_uiEventCallback;
+    std::function<void(const std::string&)> m_modeMessageCallback;
 };

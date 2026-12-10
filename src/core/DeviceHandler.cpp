@@ -92,17 +92,24 @@ void DeviceHandler::Update(const nlohmann::json& config, float currentTime) {
 
     std::string currentModeStr = GetModeString(m_currentMode, m_shifted);
     if (currentModeStr != m_lastModeString) {
-        std::string osdPosition = m_settings.GetString("osd-position", "disabled");
-        if (!currentModeStr.empty() && osdPosition != "disabled") {
+        if (!currentModeStr.empty()) {
             std::string displayStr = currentModeStr;
-            
+
             auto it = m_modeDescriptions.find(currentModeStr);
             if (it != m_modeDescriptions.end()) {
                 displayStr = it->second;
             }
-            
+
             for (auto& c : displayStr) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-            m_modeDisplay.ShowMessage(displayStr, currentTime);
+
+            if (m_modeMessageCallback) {
+                m_modeMessageCallback(displayStr);
+            }
+
+            std::string osdPosition = m_settings.GetString("osd-position", "disabled");
+            if (osdPosition != "disabled") {
+                m_modeDisplay.ShowMessage(displayStr, currentTime);
+            }
         }
         m_lastModeString = currentModeStr;
     }
@@ -272,6 +279,10 @@ void DeviceHandler::SetUiSuppressed(bool suppressed) {
 
 void DeviceHandler::SetUiEventCallback(std::function<void(const UiHardwareEvent&)> cb) {
     m_uiEventCallback = std::move(cb);
+}
+
+void DeviceHandler::SetModeMessageCallback(std::function<void(const std::string&)> cb) {
+    m_modeMessageCallback = std::move(cb);
 }
 
 void DeviceHandler::DispatchEvent(const nlohmann::json& config,
