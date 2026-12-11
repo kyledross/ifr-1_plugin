@@ -457,7 +457,7 @@
     "fms1": {
       "outer-knob": {
         "rotate-clockwise": {
-          "description": "Cycles forward through page groups on the G1000 PFD.",
+          "description": "Cycles forward through page groups on the G530.",
           "actions": [
             {
               "type": "command",
@@ -466,7 +466,7 @@
           ]
         },
         "rotate-counterclockwise": {
-          "description": "Cycles backward through page groups on the G1000 PFD.",
+          "description": "Cycles backward through page groups on the G530.",
           "actions": [
             {
               "type": "command",
@@ -477,7 +477,7 @@
       },
       "inner-knob": {
         "rotate-clockwise": {
-          "description": "Cycles forward through pages within a group on the G1000 PFD.",
+          "description": "Cycles forward through pages within a group on the G530.",
           "actions": [
             {
               "type": "command",
@@ -486,7 +486,7 @@
           ]
         },
         "rotate-counterclockwise": {
-          "description": "Cycles backward through pages within a group on the G1000 PFD.",
+          "description": "Cycles backward through pages within a group on the G530.",
           "actions": [
             {
               "type": "command",
@@ -497,7 +497,7 @@
       },
       "direct-to": {
         "short-press": {
-          "description": "Activates the Direct-To function on the G1000 PFD.",
+          "description": "Activates the Direct-To function on the G530.",
           "actions": [
             {
               "type": "command",
@@ -508,7 +508,7 @@
       },
       "menu": {
         "short-press": {
-          "description": "Opens the menu on the G1000 PFD.",
+          "description": "Opens the menu on the G530.",
           "actions": [
             {
               "type": "command",
@@ -519,7 +519,7 @@
       },
       "clr": {
         "short-press": {
-          "description": "Clears entries or closes the active window on the G1000 PFD.",
+          "description": "Clears entries or closes the active window on the G530.",
           "actions": [
             {
               "type": "command",
@@ -530,7 +530,7 @@
       },
       "ent": {
         "short-press": {
-          "description": "Confirms selections or entries on the G1000 PFD.",
+          "description": "Confirms selections or entries on the G530.",
           "actions": [
             {
               "type": "command",
@@ -619,7 +619,7 @@
     "fms2": {
       "outer-knob": {
         "rotate-clockwise": {
-          "description": "Cycles forward through page groups on the G1000 PFD 2.",
+          "description": "Cycles forward through page groups on the G430.",
           "actions": [
             {
               "type": "command",
@@ -628,7 +628,7 @@
           ]
         },
         "rotate-counterclockwise": {
-          "description": "Cycles backward through page groups on the G1000 PFD 2.",
+          "description": "Cycles backward through page groups on the G430.",
           "actions": [
             {
               "type": "command",
@@ -639,7 +639,7 @@
       },
       "inner-knob": {
         "rotate-clockwise": {
-          "description": "Cycles forward through pages within a group on the G1000 PFD 2.",
+          "description": "Cycles forward through pages within a group on the G430.",
           "actions": [
             {
               "type": "command",
@@ -648,7 +648,7 @@
           ]
         },
         "rotate-counterclockwise": {
-          "description": "Cycles backward through pages within a group on the G1000 PFD 2.",
+          "description": "Cycles backward through pages within a group on the G430.",
           "actions": [
             {
               "type": "command",
@@ -659,7 +659,7 @@
       },
       "direct-to": {
         "short-press": {
-          "description": "Activates the Direct-To function on the G1000 PFD 2.",
+          "description": "Activates the Direct-To function on the G430.",
           "actions": [
             {
               "type": "command",
@@ -670,7 +670,7 @@
       },
       "menu": {
         "short-press": {
-          "description": "Opens the menu on the G1000 PFD 2.",
+          "description": "Opens the menu on the G430.",
           "actions": [
             {
               "type": "command",
@@ -681,7 +681,7 @@
       },
       "clr": {
         "short-press": {
-          "description": "Clears entries or closes the active window on the G1000 PFD 2.",
+          "description": "Clears entries or closes the active window on the G430.",
           "actions": [
             {
               "type": "command",
@@ -692,7 +692,7 @@
       },
       "ent": {
         "short-press": {
-          "description": "Confirms selections or entries on the G1000 PFD 2.",
+          "description": "Confirms selections or entries on the G430.",
           "actions": [
             {
               "type": "command",
@@ -782,7 +782,7 @@
       "description": "FMS1 Zoom",
       "outer-knob": {
         "rotate-clockwise": {
-          "description": "Zooms in the map on the G1000 PFD.",
+          "description": "Zooms in the map on the G530.",
           "actions": [
             {
               "type": "command",
@@ -791,7 +791,7 @@
           ]
         },
         "rotate-counterclockwise": {
-          "description": "Zooms out the map on the G1000 PFD.",
+          "description": "Zooms out the map on the G530.",
           "actions": [
             {
               "type": "command",
@@ -802,7 +802,7 @@
       },
       "inner-knob": {
         "rotate-clockwise": {
-          "description": "Zooms in the map on the G1000 PFD.",
+          "description": "Zooms in the map on the G530.",
           "actions": [
             {
               "type": "command",
@@ -811,7 +811,7 @@
           ]
         },
         "rotate-counterclockwise": {
-          "description": "Zooms out the map on the G1000 PFD.",
+          "description": "Zooms out the map on the G530.",
           "actions": [
             {
               "type": "command",
@@ -825,7 +825,7 @@
       "description": "FMS2 Zoom",
       "outer-knob": {
         "rotate-clockwise": {
-          "description": "Zooms in the map on the G1000 PFD 2.",
+          "description": "Zooms in the map on the G430.",
           "actions": [
             {
               "type": "command",
@@ -834,7 +834,7 @@
           ]
         },
         "rotate-counterclockwise": {
-          "description": "Zooms out the map on the G1000 PFD 2.",
+          "description": "Zooms out the map on the G430.",
           "actions": [
             {
               "type": "command",
@@ -845,7 +845,7 @@
       },
       "inner-knob": {
         "rotate-clockwise": {
-          "description": "Zooms in the map on the G1000 PFD 2.",
+          "description": "Zooms in the map on the G430.",
           "actions": [
             {
               "type": "command",
@@ -854,7 +854,7 @@
           ]
         },
         "rotate-counterclockwise": {
-          "description": "Zooms out the map on the G1000 PFD 2.",
+          "description": "Zooms out the map on the G430.",
           "actions": [
             {
               "type": "command",
