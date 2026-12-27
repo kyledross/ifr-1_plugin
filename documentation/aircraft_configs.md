@@ -27,18 +27,11 @@ Per-aircraft configurations created or saved by the plugin match the loaded airc
 
 ```json
 {
+  "name": "Cessna Skyhawk (G1000)",
   "aircraft_relative_path": "Aircraft/Laminar Research/Cessna 172 SP/Cessna_172SP_G1000.acf",
   "aircraft_name": "Cessna Skyhawk (G1000)",
-  "modes": { ... }
-}
-```
-
-For manually authored or shared configs, the legacy `aircraft` array is also supported. If any string in `aircraft` matches (partial match) against the aircraft's `.acf` relative path, that configuration is loaded:
-
-```json
-{
-  "aircraft": ["Cessna_172SP_G1000", "N844X"],
-  "modes": { ... }
+  "modes": { ... },
+  "output": { ... }
 }
 ```
 
@@ -52,7 +45,7 @@ To enable verbose logging for a specific aircraft, add `"debug": true` at the to
 
 ## Modes and the Shifted State
 
-The IFR-1 controller has 8 primary modes, selected by pressing one of the 8 mode buttons. Each mode also has a "shifted" state, toggled by a **long-press (0.5 seconds) on the inner knob**.
+The IFR-1 controller has 8 primary modes, selected by pressing one of the 8 mode buttons. Each mode also has a "shifted" state, toggled by a **long-press (0.3 seconds) on the inner knob**.
 
 The plugin uses different identifiers for these states in the JSON:
 
@@ -78,7 +71,7 @@ Within each mode, you map **Controls** to **Actions** based on **Event Types**. 
 - **Knob Button**: `inner-knob-button`
 - **Right Buttons**: `direct-to`, `menu`, `clr`, `ent`
 - **Left Button**: `swap`
-- **Bottom Buttons**: `ap`, `hdg`, `nav`, `apr`, `alt`, `vs`
+- **Bottom Buttons**: `ap`, `hdg`, `nav`, `apr`, `alt`, `vs` (or `cdi`, `obs`, `msg`, `fpl`, `vnav`, `proc` in `fms1` / `fms2` / `fms1-alt` / `fms2-alt` modes)
 
 ### Event Types
 - **For Knobs**: `rotate-clockwise`, `rotate-counterclockwise`
@@ -206,30 +199,59 @@ Here is a concise example showing a basic Com 1 setup with Heading sync.
 ```json
 {
   "name": "Example Config",
-  "aircraft": ["Cessna_172"],
+  "aircraft_name": "Cessna 172",
+  "aircraft_relative_path": "Aircraft/Laminar Research/Cessna 172 SP/Cessna_172SP.acf",
   "modes": {
     "com1": {
       "swap": {
-        "short-press": { "type": "command", "value": "sim/radios/com1_standy_flip" }
+        "short-press": {
+          "actions": [
+            { "type": "command", "value": "sim/radios/com1_standy_flip" }
+          ]
+        }
       },
       "outer-knob": {
-        "rotate-clockwise": { "type": "command", "value": "sim/radios/stby_com1_coarse_up" },
-        "rotate-counterclockwise": { "type": "command", "value": "sim/radios/stby_com1_coarse_down" }
+        "rotate-clockwise": {
+          "actions": [
+            { "type": "command", "value": "sim/radios/stby_com1_coarse_up_833" }
+          ]
+        },
+        "rotate-counterclockwise": {
+          "actions": [
+            { "type": "command", "value": "sim/radios/stby_com1_coarse_down_833" }
+          ]
+        }
       },
       "inner-knob": {
-        "rotate-clockwise": { "type": "command", "value": "sim/radios/stby_com1_fine_up" },
-        "rotate-counterclockwise": { "type": "command", "value": "sim/radios/stby_com1_fine_down" }
+        "rotate-clockwise": {
+          "actions": [
+            { "type": "command", "value": "sim/radios/stby_com1_fine_up_833" }
+          ]
+        },
+        "rotate-counterclockwise": {
+          "actions": [
+            { "type": "command", "value": "sim/radios/stby_com1_fine_down_833" }
+          ]
+        }
       }
     },
     "hdg": {
       "inner-knob-button": {
-        "short-press": { "type": "command", "value": "sim/autopilot/heading_sync" }
+        "short-press": {
+          "actions": [
+            { "type": "command", "value": "sim/autopilot/heading_sync" }
+          ]
+        }
       },
       "outer-knob": {
         "rotate-clockwise": {
-          "type": "dataref-adjust",
-          "value": "sim/cockpit/autopilot/heading_mag",
-          "adjustment": 10, "min": 0, "max": 359, "limit-type": "wrap"
+          "actions": [
+            {
+              "type": "dataref-adjust",
+              "value": "sim/cockpit/autopilot/heading_mag",
+              "adjustment": 10, "min": 0, "max": 359, "limit-type": "wrap"
+            }
+          ]
         }
       }
     }

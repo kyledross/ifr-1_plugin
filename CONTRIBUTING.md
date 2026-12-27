@@ -1,6 +1,6 @@
 # Contributing
 ## Development environment
-This is a C++23 CMake project. Configure it with CMake 3.25 or later, a C++ compiler, Python 3, OpenGL development files, and the build tool selected by CMake. The Docker build is the supported reproducible Linux build path.
+This is a C++23 CMake project. Configure it with CMake 3.25 or later, a C++ compiler, OpenGL development files, and the build tool selected by CMake. The Docker build is the supported reproducible Linux build path.
 
 Use source-controlled CMake presets for shared build modes:
 
@@ -29,7 +29,7 @@ Run the portable Docker build and tests with:
 ## Configuration and settings
 Aircraft mappings are JSON files in `configs`. Core control logic supports modes and shifted state, and evaluates LED behavior through range- and bit-mask tests.
 
-`SettingsManager` owns plugin-wide settings in a `settings.json` file beside the plugin binary. Add defaults in `SettingsManager::SetDefaultSettings()` and retrieve boolean values with `SettingsManager::GetBool(name)`. The settings UI populates its entries dynamically from `SettingsManager`.
+`SettingsManager` owns plugin-wide settings in a `settings.json` file beside the plugin binary. Add defaults in `SettingsManager::SetDefaultSettings()` and retrieve settings with `SettingsManager::GetString(name)` or `SettingsManager::GetBool(name)`.
 
 ## Local artifacts
 IDE state, agent-specific guidance, compilation databases, caches, and build/output directories are ignored. Do not add these generated files to version control.

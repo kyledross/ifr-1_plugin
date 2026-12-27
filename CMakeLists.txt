@@ -1,13 +1,13 @@
-cmake_minimum_required(VERSION 3.25)
-project(ifr1flex)
-
-# 1. Compiler Selection
+# 1. Compiler Selection (must be set before project())
 if(NOT CMAKE_C_COMPILER)
     set(CMAKE_C_COMPILER clang)
 endif()
 if(NOT CMAKE_CXX_COMPILER)
     set(CMAKE_CXX_COMPILER clang++)
 endif()
+
+cmake_minimum_required(VERSION 3.25)
+project(ifr1flex)
 
 # 2. C++23 Configuration
 set(CMAKE_CXX_STANDARD 23)
@@ -31,7 +31,7 @@ FetchContent_Declare(
 
 FetchContent_Declare(
   googletest
-  URL https://github.com/google/googletest/archive/refs/heads/main.zip
+  URL https://github.com/google/googletest/archive/refs/tags/v1.17.0.tar.gz
 )
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 
@@ -55,11 +55,7 @@ FetchContent_MakeAvailable(xpsdk googletest json hidapi)
 
 enable_testing()
 
-# 4. Definitions
-add_definitions(-DAPL=0 -DIBM=0 -DLIN=1)
-add_definitions(-DXPLM200 -DXPLM210 -DXPLM300 -DXPLM301 -DXPLM302 -DXPLM303 -DXPLM400 -DXPLM410 -DXPLM420 -DXPLM430 -DXPLM440)
-
-# 5. Core Logic Library (Testable)
+# 4. Core Logic Library (Testable)
 add_library(ifr1flex_core STATIC
         src/core/ConfigManager.cpp
         src/core/EventProcessor.cpp
@@ -91,6 +87,18 @@ target_include_directories(ifr1flex_core PUBLIC
     ${xpsdk_SOURCE_DIR}/CHeaders/Widgets
     ${hidapi_SOURCE_DIR}
 )
+target_compile_definitions(ifr1flex_core PUBLIC
+    APL=0
+    IBM=0
+    LIN=1
+    XPLM200 XPLM210 XPLM300 XPLM301 XPLM302 XPLM303
+    XPLM400 XPLM410 XPLM420 XPLM430 XPLM440
+)
+set_target_properties(ifr1flex_core PROPERTIES
+    C_VISIBILITY_PRESET hidden
+    CXX_VISIBILITY_PRESET hidden
+    VISIBILITY_INLINES_HIDDEN ON
+)
 target_link_libraries(ifr1flex_core PUBLIC
     nlohmann_json::nlohmann_json
     hidapi::hidapi
@@ -112,12 +120,21 @@ target_link_libraries(ifr1flex PRIVATE
     OpenGL::GL
 )
 
-# 7. Static Linking
-target_link_options(ifr1flex PRIVATE -static-libgcc -static-libstdc++)
-
-# 8. Output Formatting
-set_target_properties(ifr1flex PROPERTIES PREFIX "")
-set_target_properties(ifr1flex PROPERTIES SUFFIX ".xpl")
+# 7. Static Linking & Symbol Visibility
+set_target_properties(ifr1flex PROPERTIES
+    C_VISIBILITY_PRESET hidden
+    CXX_VISIBILITY_PRESET hidden
+    VISIBILITY_INLINES_HIDDEN ON
+    PREFIX ""
+    SUFFIX ".xpl"
+    LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/ifr1flex.map"
+)
+target_link_options(ifr1flex PRIVATE
+    -static-libgcc
+    -static-libstdc++
+    -Wl,--exclude-libs,ALL
+    -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/src/ifr1flex.map
+)
 
 # 9. Unit Tests
 add_executable(ifr1flex_tests

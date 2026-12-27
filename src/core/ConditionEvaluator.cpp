@@ -18,9 +18,50 @@
 #include "DataRefUtils.h"
 #include "Logger.h"
 #include "ParsedCondition.h"
-#include <string>
-#include <nlohmann/json.hpp>
 #include <algorithm>
+#include <cstdint>
+#include <nlohmann/json.hpp>
+#include <string>
+
+namespace {
+
+bool ReadNumericDataRef(IXPlaneSDK& sdk, void* drRef, int types, int index, double& outVal) {
+    if (index != -1) {
+        if ((types & static_cast<int>(DataRefType::IntArray)) != 0) {
+            outVal = static_cast<double>(sdk.GetDataiArray(drRef, index));
+            return true;
+        }
+        if ((types & static_cast<int>(DataRefType::FloatArray)) != 0) {
+            outVal = static_cast<double>(sdk.GetDatafArray(drRef, index));
+            return true;
+        }
+        return false;
+    }
+
+    if ((types & static_cast<int>(DataRefType::Int)) != 0) {
+        outVal = static_cast<double>(sdk.GetDatai(drRef));
+        return true;
+    }
+    if ((types & static_cast<int>(DataRefType::Double)) != 0) {
+        outVal = sdk.GetDatad(drRef);
+        return true;
+    }
+    if ((types & static_cast<int>(DataRefType::Float)) != 0) {
+        outVal = static_cast<double>(sdk.GetDataf(drRef));
+        return true;
+    }
+    return false;
+}
+
+bool TestBit(double val, int bit) {
+    if (bit < 0 || bit >= 32) {
+        return false;
+    }
+    const auto bits = static_cast<uint32_t>(static_cast<int64_t>(val));
+    return (bits & (1u << bit)) != 0;
+}
+
+} // namespace
 
 bool ConditionEvaluator::EvaluateCondition(const nlohmann::json& condition, bool verbose) const {
     if (!condition.contains("dataref")) return false;
@@ -35,43 +76,33 @@ bool ConditionEvaluator::EvaluateCondition(const nlohmann::json& condition, bool
 
     int types = m_sdk.GetDataRefTypes(drRef);
     double val = 0.0;
-    if (info.index != -1) {
-        if (types & static_cast<int>(DataRefType::IntArray)) {
-            val = static_cast<double>(m_sdk.GetDataiArray(drRef, info.index));
-        } else {
-            val = static_cast<double>(m_sdk.GetDatafArray(drRef, info.index));
-        }
-    } else {
-        if (types & static_cast<int>(DataRefType::Int)) {
-            val = static_cast<double>(m_sdk.GetDatai(drRef));
-        } else {
-            val = static_cast<double>(m_sdk.GetDataf(drRef));
-        }
+    if (!ReadNumericDataRef(m_sdk, drRef, types, info.index, val)) {
+        IFR1_LOG_VERBOSE(m_sdk, "Condition failed - unsupported DataRef type for: {}", rawDrName);
+        return false;
     }
 
     bool result = false;
 
     if (condition.contains("bit")) {
         int bit = condition["bit"].get<int>();
-        result = bit >= 0 && (static_cast<unsigned int>(val) & (1u << bit)) != 0;
+        result = TestBit(val, bit);
     } else if (condition.contains("min") && condition.contains("max")) {
         double minVal = condition["min"].get<double>();
         double maxVal = condition["max"].get<double>();
         result = (val >= minVal && val <= maxVal);
     }
 
-    // Fallback for logging instead of std::format since it might not be supported in older compilers
-    std::string testDescription;
-    if (condition.contains("bit")) {
-        testDescription = "bit " + std::to_string(condition["bit"].get<int>()) + " set";
-    } else if (condition.contains("min") && condition.contains("max")) {
-        testDescription = "range [" + std::to_string(condition["min"].get<double>()) + ", " + std::to_string(condition["max"].get<double>()) + "]";
-    } else {
-        testDescription = "unknown test";
-    }
-
     IFR1_LOG_VERBOSE_IF(m_sdk, verbose, "Testing {} (value: {}) against {} -> {}", rawDrName, val,
-        testDescription,
+        [&] {
+            if (condition.contains("bit")) {
+                return std::string("bit ") + std::to_string(condition["bit"].get<int>()) + " set";
+            }
+            if (condition.contains("min") && condition.contains("max")) {
+                return std::string("range [") + std::to_string(condition["min"].get<double>()) + ", " +
+                       std::to_string(condition["max"].get<double>()) + "]";
+            }
+            return std::string("unknown test");
+        }(),
         result ? "TRUE" : "FALSE");
 
     return result;
@@ -79,30 +110,39 @@ bool ConditionEvaluator::EvaluateCondition(const nlohmann::json& condition, bool
 
 bool ConditionEvaluator::EvaluateParsedCondition(const ParsedCondition& condition, bool verbose) const {
     if (!condition.drRef) {
-        IFR1_LOG_VERBOSE(m_sdk, "Condition failed - DataRef not found: {}", condition.rawName);
-        return false;
+        if (!condition.baseName.empty()) {
+            if (condition.lookupCooldown > 0) {
+                --condition.lookupCooldown;
+                return false;
+            }
+            condition.drRef = m_sdk.FindDataRef(condition.baseName.c_str());
+            if (condition.drRef) {
+                condition.cachedTypes = m_sdk.GetDataRefTypes(condition.drRef);
+                condition.lookupCooldown = 0;
+            } else {
+                condition.lookupCooldown = 60;
+                IFR1_LOG_VERBOSE(m_sdk, "Condition failed - DataRef not found: {}", condition.rawName);
+                return false;
+            }
+        } else {
+            IFR1_LOG_VERBOSE(m_sdk, "Condition failed - DataRef not found: {}", condition.rawName);
+            return false;
+        }
     }
 
-    int types = m_sdk.GetDataRefTypes(condition.drRef);
+    if (condition.cachedTypes == 0) {
+        condition.cachedTypes = m_sdk.GetDataRefTypes(condition.drRef);
+    }
     double val = 0.0;
-    if (condition.index != -1) {
-        if (types & static_cast<int>(DataRefType::IntArray)) {
-            val = static_cast<double>(m_sdk.GetDataiArray(condition.drRef, condition.index));
-        } else {
-            val = static_cast<double>(m_sdk.GetDatafArray(condition.drRef, condition.index));
-        }
-    } else {
-        if (types & static_cast<int>(DataRefType::Int)) {
-            val = static_cast<double>(m_sdk.GetDatai(condition.drRef));
-        } else {
-            val = static_cast<double>(m_sdk.GetDataf(condition.drRef));
-        }
+    if (!ReadNumericDataRef(m_sdk, condition.drRef, condition.cachedTypes, condition.index, val)) {
+        IFR1_LOG_VERBOSE(m_sdk, "Condition failed - unsupported DataRef type for: {}", condition.rawName);
+        return false;
     }
 
     bool result = false;
 
     if (condition.bit) {
-        result = *condition.bit >= 0 && (static_cast<unsigned int>(val) & (1u << *condition.bit)) != 0;
+        result = TestBit(val, *condition.bit);
     } else if (condition.minVal && condition.maxVal) {
         result = (val >= *condition.minVal && val <= *condition.maxVal);
     }

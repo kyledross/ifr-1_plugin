@@ -336,7 +336,11 @@
     typeSel.value = action.type || "command";
     typeSel.addEventListener("change", () => {
       const next = makeActionDefaults(typeSel.value);
+      if (action["continue-to-next-action"]) {
+        next["continue-to-next-action"] = true;
+      }
       if (action.condition) next.condition = action.condition;
+      if (action.conditions !== undefined) next.conditions = action.conditions;
       actionsArr[actionIdx] = next;
       markDirty(true, "aircraft");
       renderActionsTab();
@@ -460,6 +464,32 @@
       addToggleNum("On:", "on-value", 1);
       addToggleNum("Off:", "off-value", 0);
     }
+
+    const contLbl = document.createElement("label");
+    contLbl.className = "checkbox-inline";
+    contLbl.title = "Continue evaluating subsequent actions even if this action executes";
+    const contChk = document.createElement("input");
+    contChk.type = "checkbox";
+    contChk.checked = Boolean(
+      action["continue-to-next-action"] ||
+      (action.condition && action.condition["continue-to-next-action"])
+    );
+    contChk.addEventListener("change", () => {
+      if (contChk.checked) {
+        action["continue-to-next-action"] = true;
+      } else {
+        delete action["continue-to-next-action"];
+      }
+      if (action.condition && typeof action.condition === "object") {
+        delete action.condition["continue-to-next-action"];
+      }
+      markDirty(true, "aircraft");
+    });
+    contLbl.appendChild(contChk);
+    const contSpan = document.createElement("span");
+    contSpan.textContent = "Continue";
+    contLbl.appendChild(contSpan);
+    mainRow.appendChild(contLbl);
 
     // Condition toggle & delete action buttons
     const condBtn = document.createElement("button");
@@ -586,23 +616,6 @@
         condRow.appendChild(maxIn);
       }
 
-      const contLbl = document.createElement("label");
-      contLbl.className = "checkbox-inline";
-      contLbl.title = "Continue evaluating subsequent actions even if this action matches and executes";
-      const contChk = document.createElement("input");
-      contChk.type = "checkbox";
-      contChk.checked = Boolean(cond["continue-to-next-action"]);
-      contChk.addEventListener("change", () => {
-        if (contChk.checked) cond["continue-to-next-action"] = true;
-        else delete cond["continue-to-next-action"];
-        markDirty(true, "aircraft");
-      });
-      contLbl.appendChild(contChk);
-      const contSpan = document.createElement("span");
-      contSpan.textContent = "Continue";
-      contLbl.appendChild(contSpan);
-      condRow.appendChild(contLbl);
-
       box.appendChild(condRow);
     }
 
@@ -674,6 +687,17 @@
         const validEvents = getEventsForControl(newCtrl);
         const newEvent = validEvents.includes(item.event) ? item.event : validEvents[0];
         const modeObj = ensureModeObject(modeKey);
+        if (
+          (newCtrl !== item.control || newEvent !== item.event) &&
+          modeObj[newCtrl] &&
+          modeObj[newCtrl][newEvent]
+        ) {
+          ctrlSel.value = item.control;
+          setValidationBanner(
+            `Cannot change to "${newCtrl}" (${newEvent}): a mapping already exists for that control and event.`
+          );
+          return;
+        }
         const oldData = item.data;
         delete modeObj[item.control][item.event];
         if (Object.keys(modeObj[item.control]).length === 0) {
@@ -706,6 +730,13 @@
         const newEv = evSel.value;
         if (newEv === item.event) return;
         const modeObj = ensureModeObject(modeKey);
+        if (modeObj[item.control] && modeObj[item.control][newEv]) {
+          evSel.value = item.event;
+          setValidationBanner(
+            `Cannot change to "${item.control}" (${newEv}): a mapping already exists for that event.`
+          );
+          return;
+        }
         const oldData = item.data;
         delete modeObj[item.control][item.event];
         modeObj[item.control][newEv] = oldData;
@@ -819,6 +850,74 @@
     return val >= min && val <= max;
   }
 
+  function updateLiveBadge(liveSpan, dataref) {
+    liveSpan.dataset.liveDr = dataref || "";
+    liveSpan.classList.remove("found", "missing");
+    const info = dataref ? liveValues[dataref] : null;
+    if (!dataref) {
+      liveSpan.textContent = "—";
+    } else if (!info) {
+      liveSpan.textContent = "...";
+    } else if (!info.found) {
+      liveSpan.textContent = "not found";
+      liveSpan.classList.add("missing");
+    } else if (info.unsupported) {
+      liveSpan.textContent = "unsupported";
+      liveSpan.classList.add("missing");
+    } else {
+      liveSpan.textContent = info.isInteger
+        ? String(Math.round(info.value))
+        : Number(info.value).toFixed(3);
+      liveSpan.classList.add("found");
+    }
+  }
+
+  function updateLedLiveDisplays() {
+    ensureDraftShape();
+    const grid = document.getElementById("led-grid");
+    if (!grid) return;
+
+    const cards = grid.querySelectorAll(".led-card");
+    LED_DEFS.forEach((led, ledIdx) => {
+      const card = cards[ledIdx];
+      if (!card) return;
+      const conditions = draftConfig.output[led.key]?.conditions;
+      if (!Array.isArray(conditions)) return;
+
+      let matchedIndex = -1;
+      for (let i = 0; i < conditions.length; i++) {
+        if (evaluateRulePreview(conditions[i])) {
+          matchedIndex = i;
+          break;
+        }
+      }
+
+      const dot = card.querySelector(".led-dot");
+      if (dot) {
+        dot.classList.remove("on", "off", "blinking");
+        if (matchedIndex >= 0) {
+          dot.classList.add("on");
+          if (conditions[matchedIndex].mode === "blink") {
+            dot.classList.add("blinking");
+          }
+        } else {
+          dot.classList.add("off");
+        }
+      }
+
+      const rows = card.querySelectorAll(".rule-row");
+      conditions.forEach((cond, idx) => {
+        const row = rows[idx];
+        if (!row) return;
+        row.classList.toggle("matched", idx === matchedIndex);
+        const liveSpan = row.querySelector(".live-val");
+        if (liveSpan) {
+          updateLiveBadge(liveSpan, cond.dataref || "");
+        }
+      });
+    });
+  }
+
   function renderLedsTab() {
     ensureDraftShape();
     const grid = document.getElementById("led-grid");
@@ -916,6 +1015,7 @@
           drIn.addEventListener("input", () => {
             cond.dataref = drIn.value;
             markDirty(true, "aircraft");
+            updateLedLiveDisplays();
           });
           tdDr.appendChild(drIn);
           tr.appendChild(tdDr);
@@ -924,24 +1024,7 @@
           const tdLive = document.createElement("td");
           const liveSpan = document.createElement("span");
           liveSpan.className = "live-val";
-          liveSpan.dataset.liveDr = cond.dataref || "";
-          const info = cond.dataref ? liveValues[cond.dataref] : null;
-          if (!cond.dataref) {
-            liveSpan.textContent = "—";
-          } else if (!info) {
-            liveSpan.textContent = "...";
-          } else if (!info.found) {
-            liveSpan.textContent = "not found";
-            liveSpan.classList.add("missing");
-          } else if (info.unsupported) {
-            liveSpan.textContent = "unsupported";
-            liveSpan.classList.add("missing");
-          } else {
-            liveSpan.textContent = info.isInteger
-              ? String(Math.round(info.value))
-              : Number(info.value).toFixed(3);
-            liveSpan.classList.add("found");
-          }
+          updateLiveBadge(liveSpan, cond.dataref || "");
           tdLive.appendChild(liveSpan);
           tr.appendChild(tdLive);
 
@@ -972,6 +1055,10 @@
           const minIn = document.createElement("input");
           minIn.type = "number";
           minIn.step = isBit ? "1" : "any";
+          if (isBit) {
+            minIn.min = "0";
+            minIn.max = "31";
+          }
           minIn.value = isBit ? String(cond.bit ?? 0) : String(cond.min ?? 0);
           minIn.addEventListener("input", () => {
             if (isBit) {
@@ -1266,7 +1353,7 @@
       );
       if (parsed && parsed.values) {
         liveValues = parsed.values;
-        renderLedsTab();
+        updateLedLiveDisplays();
       }
     } catch {
       // ignore transient poll errors
@@ -1303,6 +1390,14 @@
             }
             if (act.condition && (!act.condition.dataref || String(act.condition.dataref).trim() === "")) {
               return `Mode "${modeKey}" -> ${ctrl} (${ev}) has a condition with an empty DataRef.`;
+            }
+            if (act.conditions !== undefined) {
+              const condList = Array.isArray(act.conditions) ? act.conditions : [act.conditions];
+              for (const c of condList) {
+                if (!c || !c.dataref || String(c.dataref).trim() === "") {
+                  return `Mode "${modeKey}" -> ${ctrl} (${ev}) has a condition with an empty DataRef.`;
+                }
+              }
             }
           }
         }

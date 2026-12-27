@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include <nlohmann/json.hpp>
 
@@ -43,14 +44,6 @@ public:
      * @return Number of configurations loaded.
      */
     size_t LoadConfigs(const std::string& directoryPath, IXPlaneSDK& sdk);
-
-    /**
-     * @brief Finds the configuration that matches the given aircraft filename.
-     * @param aircraftFilename The filename or relative path of the .acf file.
-     * @param sdk Reference to X-Plane SDK for logging.
-     * @return The matching JSON configuration, or fallback/empty json if not found.
-     */
-    [[nodiscard]] nlohmann::json GetConfigForAircraft(const std::string& aircraftFilename, IXPlaneSDK& sdk) const;
 
     /**
      * @brief Loads an existing per-aircraft configuration matching relativePath,
@@ -83,6 +76,8 @@ public:
     [[nodiscard]] const nlohmann::json& GetFallbackTemplate() const { return m_fallbackConfig; }
 
 private:
+    void EnsureIndexFresh(IXPlaneSDK* sdk) const;
+    void RebuildIndexFromDisk(IXPlaneSDK* sdk) const;
     std::optional<std::filesystem::path> FindFileForAircraft(const std::string& relativePath) const;
     std::filesystem::path AllocateFilenameForAircraft(const std::string& relativePath,
                                                       const std::string& uiName) const;
@@ -96,6 +91,9 @@ private:
                                                       IXPlaneSDK* sdk);
 
     std::filesystem::path m_configDir;
-    std::vector<nlohmann::json> m_configs;
     nlohmann::json m_fallbackConfig;
+    mutable std::unordered_map<std::string, std::filesystem::path> m_fileByRelPath;
+    mutable std::vector<AircraftSummary> m_summaries;
+    mutable std::filesystem::file_time_type m_lastDirMtime{};
+    mutable bool m_cacheValid = false;
 };

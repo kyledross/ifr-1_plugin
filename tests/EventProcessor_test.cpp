@@ -1,56 +1,12 @@
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
 #include "EventProcessor.h"
-#include "XPlaneSDK.h"
+#include "MockXPlaneSDK.h"
 #include <nlohmann/json.hpp>
 #include <string>
 
 using ::testing::Return;
 using ::testing::StrEq;
-
-class MockXPlaneSDK : public IXPlaneSDK {
-public:
-    MockXPlaneSDK() {
-        ON_CALL(*this, Log(::testing::_, ::testing::_)).WillByDefault(::testing::Return());
-        ON_CALL(*this, GetLogLevel()).WillByDefault(::testing::Return(LogLevel::Info));
-        ON_CALL(*this, FileExists(::testing::_)).WillByDefault(::testing::Return(true));
-    }
-
-    MOCK_METHOD(void*, FindDataRef, (const char* name), (override));
-    MOCK_METHOD(int, GetDataRefTypes, (void* dataRef), (override));
-    MOCK_METHOD(int, GetDatai, (void* dataRef), (override));
-    MOCK_METHOD(void, SetDatai, (void* dataRef, int value), (override));
-    MOCK_METHOD(float, GetDataf, (void* dataRef), (override));
-    MOCK_METHOD(void, SetDataf, (void* dataRef, float value), (override));
-    MOCK_METHOD(int, GetDataiArray, (void* dataRef, int index), (override));
-    MOCK_METHOD(void, SetDataiArray, (void* dataRef, int value, int index), (override));
-    MOCK_METHOD(float, GetDatafArray, (void* dataRef, int index), (override));
-    MOCK_METHOD(void, SetDatafArray, (void* dataRef, float value, int index), (override));
-    MOCK_METHOD(int, GetDatab, (void* dataRef, void* outData, int offset, int maxLength), (override));
-    MOCK_METHOD(void*, FindCommand, (const char* name), (override));
-    MOCK_METHOD(void, CommandOnce, (void* commandRef), (override));
-    MOCK_METHOD(void, CommandBegin, (void* commandRef), (override));
-    MOCK_METHOD(void, CommandEnd, (void* commandRef), (override));
-    MOCK_METHOD(void, Log, (LogLevel level, const char* string), (override));
-    MOCK_METHOD(void, SetLogLevel, (LogLevel level), (override));
-    MOCK_METHOD(LogLevel, GetLogLevel, (), (const, override));
-    MOCK_METHOD(float, GetElapsedTime, (), (override));
-    MOCK_METHOD(std::string, GetSystemPath, (), (override));
-    MOCK_METHOD(bool, FileExists, (const std::string& path), (override));
-    MOCK_METHOD(void, PlaySound, (const std::string& path), (override));
-    MOCK_METHOD(void, DrawString, (const float color[4], int x, int y, const char* string), (override));
-    MOCK_METHOD(void, DrawRectangle, (const float color[4], int l, int t, int r, int b), (override));
-    MOCK_METHOD(void, DrawRectangleOutline, (const float color[4], int l, int t, int r, int b), (override));
-    MOCK_METHOD(int, MeasureString, (const char* string), (override));
-    MOCK_METHOD(int, GetFontHeight, (), (override));
-    MOCK_METHOD(void, GetScreenSize, (int* outWidth, int* outHeight), (override));
-    MOCK_METHOD(void*, CreateWindowEx, (const WindowCreateParams& params), (override));
-    MOCK_METHOD(void, DestroyWindow, (void* windowId), (override));
-    MOCK_METHOD(void, SetWindowVisible, (void* windowId, int visible), (override));
-    MOCK_METHOD(void, SetWindowGeometry, (void* windowId, int left, int top, int right, int bottom), (override));
-    MOCK_METHOD(void, GetWindowGeometry, (void* windowId, int* outLeft, int* outTop, int* outRight, int* outBottom), (override));
-    MOCK_METHOD(void, GetScreenBoundsGlobal, (int* outLeft, int* outTop, int* outRight, int* outBottom), (override));
-};
 
 using ::testing::Return;
 using ::testing::NiceMock;
@@ -768,4 +724,82 @@ TEST(EventProcessorTest, ProcessEvent_HandlesObjectWithActionsArray) {
     processor.ProcessQueue();
     EXPECT_CALL(sdk, CommandOnce(cmd2));
     processor.ProcessQueue();
+}
+
+TEST(EventProcessorTest, DataRefAdjust_DoubleTypeSupported) {
+    MockXPlaneSDK mockSdk;
+    EventProcessor processor(mockSdk);
+
+    void* drRef = reinterpret_cast<void*>(0x4242);
+    EXPECT_CALL(mockSdk, FindDataRef(StrEq("sim/test/double_val"))).WillOnce(Return(drRef));
+    EXPECT_CALL(mockSdk, GetDataRefTypes(drRef)).WillOnce(Return(static_cast<int>(DataRefType::Double)));
+    EXPECT_CALL(mockSdk, GetDatad(drRef)).WillOnce(Return(10.25));
+    EXPECT_CALL(mockSdk, SetDatad(drRef, 11.75)).Times(1);
+
+    nlohmann::json config = {
+        {"modes", {
+            {"com1", {
+                {"inner-knob", {
+                    {"rotate-clockwise", {
+                        {"actions", {
+                            {{"type", "dataref-adjust"}, {"value", "sim/test/double_val"}, {"adjustment", 1.5}}
+                        }}
+                    }}
+                }}
+            }}
+        }}
+    };
+
+    processor.ProcessEvent(config, "com1", "inner-knob", "rotate-clockwise");
+}
+
+TEST(EventProcessorTest, DataRefAdjust_WrapHandlesInvertedBoundsAndFractionalFloat) {
+    NiceMock<MockXPlaneSDK> mockSdk;
+    EventProcessor processor(mockSdk);
+
+    void* drRef = reinterpret_cast<void*>(0x5555);
+    EXPECT_CALL(mockSdk, FindDataRef(StrEq("sim/test/fraction"))).WillRepeatedly(Return(drRef));
+    EXPECT_CALL(mockSdk, GetDataRefTypes(drRef)).WillRepeatedly(Return(static_cast<int>(DataRefType::Float)));
+
+    nlohmann::json config = {
+        {"modes", {
+            {"com1", {
+                {"inner-knob", {
+                    {"rotate-clockwise", {
+                        {"actions", {
+                            {
+                                {"type", "dataref-adjust"},
+                                {"value", "sim/test/fraction"},
+                                {"adjustment", 0.2},
+                                {"min", 0.0},
+                                {"max", 1.0},
+                                {"limit-type", "wrap"}
+                            }
+                        }}
+                    }},
+                    {"rotate-counterclockwise", {
+                        {"actions", {
+                            {
+                                {"type", "dataref-adjust"},
+                                {"value", "sim/test/fraction"},
+                                {"adjustment", -0.2},
+                                {"min", 1.0},
+                                {"max", 0.0},
+                                {"limit-type", "wrap"}
+                            }
+                        }}
+                    }}
+                }}
+            }}
+        }}
+    };
+
+    EXPECT_CALL(mockSdk, GetDataf(drRef)).WillOnce(Return(0.95f));
+    EXPECT_CALL(mockSdk, SetDataf(drRef, ::testing::FloatNear(0.15f, 1e-4f)));
+    processor.ProcessEvent(config, "com1", "inner-knob", "rotate-clockwise");
+
+    // Inverted min/max (min=1.0, max=0.0) should swap and wrap cleanly without looping forever
+    EXPECT_CALL(mockSdk, GetDataf(drRef)).WillOnce(Return(0.1f));
+    EXPECT_CALL(mockSdk, SetDataf(drRef, ::testing::FloatNear(0.9f, 1e-4f)));
+    processor.ProcessEvent(config, "com1", "inner-knob", "rotate-counterclockwise");
 }

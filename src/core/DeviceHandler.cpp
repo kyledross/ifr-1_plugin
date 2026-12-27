@@ -154,7 +154,6 @@ void DeviceHandler::FlushWorkerDiagnostics() {
 
 void DeviceHandler::ClearLEDs() {
     m_shifted = false;
-    m_currentMode = IFR1::Mode::COM1;
     m_lastLedBits = 0;
     m_outputQueue.Push(0);
     m_heldButtons.clear();
@@ -380,7 +379,6 @@ void DeviceHandler::ProcessHardware() {
         // Clear queues on fresh connection to avoid stale reports/updates
         m_inputQueue.Clear();
         m_outputQueue.Clear();
-        m_lastReport.fill(0);
     } else {
         m_isConnected = true;
     }
@@ -424,12 +422,11 @@ void DeviceHandler::WorkerThread() {
         bool wasConnected = m_isConnected;
         ProcessHardware();
         
-        // Small sleep to prevent tight loop if Read is non-blocking or returns immediately
-        // or if we're waiting for reconnection
         if (!m_isConnected && !wasConnected && m_running) {
-             std::this_thread::sleep_for(std::chrono::milliseconds(500));
-        } else {
-             std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        } else if (m_outputQueue.IsEmpty()) {
+            // ProcessHardware already waits up to 10ms in hid_read_timeout; brief yield avoids tight spin on non-blocking mocks/errors.
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
     }
 }

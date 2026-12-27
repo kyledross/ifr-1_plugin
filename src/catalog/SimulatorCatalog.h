@@ -58,11 +58,22 @@ public:
     std::size_t DataRefCount() const { return m_dataRefs.size(); }
 
 private:
-    void RebuildCommandIndex();
+    struct IndexedEntry {
+        CatalogEntry entry;
+        std::string lowerPath;
+        std::string lowerDesc;
+    };
 
-    std::vector<CatalogEntry> m_commands;
+    static std::vector<CatalogEntry> SearchEntries(const std::vector<IndexedEntry>& entries,
+                                                   std::string_view query,
+                                                   std::size_t limit,
+                                                   bool requireWritable);
+    void RebuildCommandIndex();
+    void RebuildDataRefIndex();
+
+    std::vector<IndexedEntry> m_commands;
     std::unordered_map<std::string, std::size_t> m_commandIndex;
-    std::vector<CatalogEntry> m_dataRefs;
+    std::vector<IndexedEntry> m_dataRefs;
     std::unordered_map<std::string, std::size_t> m_dataRefIndex;
 };
 

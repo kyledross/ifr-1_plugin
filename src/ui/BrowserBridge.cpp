@@ -426,10 +426,16 @@ std::string BrowserBridge::BuildAircraftChangedEventJson() const {
 }
 
 std::string BrowserBridge::BuildWindowVisibilityEventJson(bool visible) const {
+    if (!visible) {
+        return nlohmann::json{
+            {"type", "windowVisibility"},
+            {"visible", false},
+        }.dump();
+    }
     const RuntimeState st = m_stateProvider ? m_stateProvider() : RuntimeState{};
     return nlohmann::json{
         {"type", "windowVisibility"},
-        {"visible", visible},
+        {"visible", true},
         {"aircraftConfig", st.activeConfig},
         {"globalSettings", BuildGlobalSettingsJson()},
         {"savedAircraft", BuildSavedAircraftJson()},

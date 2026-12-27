@@ -16,12 +16,16 @@
 
 #pragma once
 
-#include <string>
+#include "IFR1Protocol.h"
 #include <optional>
+#include <string>
 
 struct ParsedCondition {
     std::string rawName;
-    void* drRef = nullptr;
+    std::string baseName;
+    mutable void* drRef = nullptr;
+    mutable int cachedTypes = 0;
+    mutable int lookupCooldown = 0;
     int index = -1;
 
     std::optional<int> bit;
@@ -29,5 +33,5 @@ struct ParsedCondition {
     std::optional<double> maxVal;
 
     std::string mode = "solid";
-    float blinkRate = 2.0f; // IFR1::DEFAULT_BLINK_RATE_HZ
+    float blinkRate = IFR1::DEFAULT_BLINK_RATE_HZ;
 };

@@ -78,12 +78,17 @@ ConfigManager::ConfigManager(std::filesystem::path configDirectory)
 
 void ConfigManager::SetConfigDirectory(std::filesystem::path directoryPath) {
     m_configDir = std::move(directoryPath);
+    m_cacheValid = false;
+    m_fileByRelPath.clear();
+    m_summaries.clear();
 }
 
 size_t ConfigManager::LoadConfigs(const std::string& directoryPath, IXPlaneSDK& sdk) {
     m_configDir = directoryPath;
-    m_configs.clear();
     m_fallbackConfig.clear();
+    m_fileByRelPath.clear();
+    m_summaries.clear();
+    m_cacheValid = false;
 
     IFR1_LOG_INFO(sdk, "Loading configurations from: {}", directoryPath);
 
@@ -93,6 +98,7 @@ size_t ConfigManager::LoadConfigs(const std::string& directoryPath, IXPlaneSDK& 
         return 0;
     }
 
+    size_t nonFallbackCount = 0;
     for (const auto& entry : fs::directory_iterator(directoryPath, ec)) {
         if (!entry.is_regular_file() || entry.path().extension() != ".json") {
             continue;
@@ -117,51 +123,37 @@ size_t ConfigManager::LoadConfigs(const std::string& directoryPath, IXPlaneSDK& 
         if (isFallback) {
             m_fallbackConfig = std::move(config);
         } else {
-            m_configs.push_back(std::move(config));
+            ++nonFallbackCount;
+            const std::string relPath = config.value("aircraft_relative_path", std::string{});
+            if (!relPath.empty()) {
+                m_fileByRelPath[relPath] = entry.path();
+                std::string displayName = config.value("aircraft_name", std::string{});
+                if (displayName.empty()) {
+                    displayName = config.value("name", fs::path(relPath).stem().string());
+                }
+                m_summaries.push_back(AircraftSummary{
+                    .aircraftRelativePath = relPath,
+                    .aircraftName = std::move(displayName),
+                    .filename = entry.path().filename().string(),
+                });
+            }
         }
     }
+
+    std::sort(m_summaries.begin(), m_summaries.end(), [](const AircraftSummary& a, const AircraftSummary& b) {
+        if (a.aircraftName != b.aircraftName) {
+            return a.aircraftName < b.aircraftName;
+        }
+        return a.aircraftRelativePath < b.aircraftRelativePath;
+    });
+    m_lastDirMtime = fs::last_write_time(m_configDir, ec);
+    m_cacheValid = true;
 
     if (m_fallbackConfig.empty()) {
         IFR1_LOG_INFO(sdk, "No fallback configuration was found.");
     }
 
-    return m_configs.size() + (m_fallbackConfig.empty() ? 0 : 1);
-}
-
-nlohmann::json ConfigManager::GetConfigForAircraft(const std::string& aircraftFilename, IXPlaneSDK& sdk) const {
-    IFR1_LOG_INFO(sdk, "Matching configuration for aircraft: {}", aircraftFilename);
-
-    // 1. Exact per-aircraft match via aircraft_relative_path
-    for (const auto& config : m_configs) {
-        const std::string relPath = config.value("aircraft_relative_path", std::string{});
-        if (!relPath.empty() && relPath == aircraftFilename) {
-            IFR1_LOG_INFO(sdk, "  - Matched exact aircraft config: {}", config.value("name", "unknown"));
-            return config;
-        }
-    }
-
-    // 2. Legacy pattern array match
-    for (const auto& config : m_configs) {
-        if (config.contains("aircraft") && config["aircraft"].is_array()) {
-            for (const auto& aircraft : config["aircraft"]) {
-                if (aircraft.is_string()) {
-                    std::string aircraftPattern = aircraft.get<std::string>();
-                    if (aircraftFilename.find(aircraftPattern) != std::string::npos) {
-                        IFR1_LOG_INFO(sdk, "  - Matched specific config: {}", config.value("name", "unknown"));
-                        return config;
-                    }
-                }
-            }
-        }
-    }
-
-    if (!m_fallbackConfig.empty()) {
-        IFR1_LOG_INFO(sdk, "  - No specific match, using fallback: {}", m_fallbackConfig.value("name", "unknown"));
-        return m_fallbackConfig;
-    }
-
-    IFR1_LOG_INFO(sdk, "  - No match found and no fallback available.");
-    return {};
+    return nonFallbackCount + (m_fallbackConfig.empty() ? 0 : 1);
 }
 
 nlohmann::json ConfigManager::BuildStubFromTemplate(const std::string& relativePath,
@@ -275,62 +267,43 @@ bool ConfigManager::SaveAircraftConfig(const nlohmann::json& config, IXPlaneSDK&
         return false;
     }
 
-    // Keep in-memory list in sync
+    // Keep in-memory index in sync
+    m_fileByRelPath[relPath] = targetPath;
+    std::string displayName = toWrite.value("aircraft_name", std::string{});
+    if (displayName.empty()) {
+        displayName = toWrite.value("name", fs::path(relPath).stem().string());
+    }
     bool updated = false;
-    for (auto& cfg : m_configs) {
-        if (cfg.value("aircraft_relative_path", std::string{}) == relPath) {
-            cfg = toWrite;
+    for (auto& summary : m_summaries) {
+        if (summary.aircraftRelativePath == relPath) {
+            summary.aircraftName = displayName;
+            summary.filename = targetPath.filename().string();
             updated = true;
             break;
         }
     }
     if (!updated) {
-        m_configs.push_back(std::move(toWrite));
-    }
-
-    return true;
-}
-
-std::vector<AircraftSummary> ConfigManager::ListSavedAircraft(IXPlaneSDK& sdk) const {
-    std::vector<AircraftSummary> list;
-    std::error_code ec;
-    if (m_configDir.empty() || !fs::exists(m_configDir, ec)) {
-        return list;
-    }
-
-    for (const auto& entry : fs::directory_iterator(m_configDir, ec)) {
-        if (!entry.is_regular_file() || entry.path().extension() != ".json") {
-            continue;
-        }
-        const auto jsonOpt = ReadJsonFile(entry.path(), &sdk);
-        if (!jsonOpt) {
-            continue;
-        }
-        if (jsonOpt->value("fallback", false)) {
-            continue;
-        }
-        const std::string relPath = jsonOpt->value("aircraft_relative_path", std::string{});
-        if (relPath.empty()) {
-            continue;
-        }
-        std::string name = jsonOpt->value("aircraft_name", std::string{});
-        if (name.empty()) {
-            name = jsonOpt->value("name", fs::path(relPath).stem().string());
-        }
-        list.push_back(AircraftSummary{
+        m_summaries.push_back(AircraftSummary{
             .aircraftRelativePath = relPath,
-            .aircraftName = std::move(name),
-            .filename = entry.path().filename().string(),
+            .aircraftName = std::move(displayName),
+            .filename = targetPath.filename().string(),
         });
     }
-
-    std::sort(list.begin(), list.end(), [](const AircraftSummary& a, const AircraftSummary& b) {
+    std::sort(m_summaries.begin(), m_summaries.end(), [](const AircraftSummary& a, const AircraftSummary& b) {
         if (a.aircraftName != b.aircraftName) {
             return a.aircraftName < b.aircraftName;
         }
         return a.aircraftRelativePath < b.aircraftRelativePath;
     });
-    return list;
+    m_lastDirMtime = fs::last_write_time(m_configDir, ec);
+    m_cacheValid = true;
+
+    return true;
+}
+
+std::vector<AircraftSummary> ConfigManager::ListSavedAircraft(IXPlaneSDK& sdk) const {
+    EnsureIndexFresh(&sdk);
+    return m_summaries;
 }
 
 bool ConfigManager::CopyConfigFrom(const std::string& sourceRelativePath,
@@ -376,25 +349,79 @@ bool ConfigManager::CopyConfigFrom(const std::string& sourceRelativePath,
     return true;
 }
 
-std::optional<fs::path> ConfigManager::FindFileForAircraft(const std::string& relativePath) const {
+void ConfigManager::EnsureIndexFresh(IXPlaneSDK* sdk) const {
     std::error_code ec;
     if (m_configDir.empty() || !fs::exists(m_configDir, ec)) {
-        return std::nullopt;
+        m_fileByRelPath.clear();
+        m_summaries.clear();
+        m_cacheValid = false;
+        return;
+    }
+    const auto mtime = fs::last_write_time(m_configDir, ec);
+    if (!ec && m_cacheValid && mtime == m_lastDirMtime) {
+        return;
+    }
+    RebuildIndexFromDisk(sdk);
+}
+
+void ConfigManager::RebuildIndexFromDisk(IXPlaneSDK* sdk) const {
+    m_fileByRelPath.clear();
+    m_summaries.clear();
+    std::error_code ec;
+    if (m_configDir.empty() || !fs::exists(m_configDir, ec)) {
+        m_cacheValid = false;
+        return;
     }
 
     for (const auto& entry : fs::directory_iterator(m_configDir, ec)) {
         if (!entry.is_regular_file() || entry.path().extension() != ".json") {
             continue;
         }
-        const auto jsonOpt = ReadJsonFile(entry.path(), nullptr);
+        const auto jsonOpt = ReadJsonFile(entry.path(), sdk);
         if (!jsonOpt) {
             continue;
         }
         if (jsonOpt->value("fallback", false)) {
             continue;
         }
-        if (jsonOpt->value("aircraft_relative_path", std::string{}) == relativePath) {
-            return entry.path();
+        const std::string relPath = jsonOpt->value("aircraft_relative_path", std::string{});
+        if (relPath.empty()) {
+            continue;
+        }
+        m_fileByRelPath[relPath] = entry.path();
+        std::string name = jsonOpt->value("aircraft_name", std::string{});
+        if (name.empty()) {
+            name = jsonOpt->value("name", fs::path(relPath).stem().string());
+        }
+        m_summaries.push_back(AircraftSummary{
+            .aircraftRelativePath = relPath,
+            .aircraftName = std::move(name),
+            .filename = entry.path().filename().string(),
+        });
+    }
+
+    std::sort(m_summaries.begin(), m_summaries.end(), [](const AircraftSummary& a, const AircraftSummary& b) {
+        if (a.aircraftName != b.aircraftName) {
+            return a.aircraftName < b.aircraftName;
+        }
+        return a.aircraftRelativePath < b.aircraftRelativePath;
+    });
+    m_lastDirMtime = fs::last_write_time(m_configDir, ec);
+    m_cacheValid = true;
+}
+
+std::optional<fs::path> ConfigManager::FindFileForAircraft(const std::string& relativePath) const {
+    EnsureIndexFresh(nullptr);
+    const auto it = m_fileByRelPath.find(relativePath);
+    if (it != m_fileByRelPath.end()) {
+        std::error_code ec;
+        if (fs::exists(it->second, ec)) {
+            return it->second;
+        }
+        RebuildIndexFromDisk(nullptr);
+        const auto retryIt = m_fileByRelPath.find(relativePath);
+        if (retryIt != m_fileByRelPath.end()) {
+            return retryIt->second;
         }
     }
     return std::nullopt;

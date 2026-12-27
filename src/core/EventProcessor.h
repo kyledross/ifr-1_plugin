@@ -20,6 +20,7 @@
 #include <string>
 #include <queue>
 #include <unordered_map>
+#include <utility>
 #include "ConditionEvaluator.h"
 
 class EventProcessor {
@@ -58,7 +59,12 @@ private:
     std::queue<void*> m_commandQueue;
     // Keyed by "mode\x1Fcontrol\x1Faction"; populated by PrepareConfig
     std::unordered_map<std::string, nlohmann::json> m_actionMap;
+    bool m_prepared = false;
+    std::unordered_map<std::string, void*> m_commandCache;
+    std::unordered_map<std::string, std::pair<void*, int>> m_dataRefCache;
 
+    void* ResolveCommand(const std::string& name);
+    bool ResolveDataRef(const std::string& name, void*& outRef, int& outTypes);
     void ExecuteAction(const nlohmann::json& actionConfig);
     static bool ShouldEvaluateNext(const nlohmann::json& actionConfig);
 };

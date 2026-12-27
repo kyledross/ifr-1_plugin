@@ -25,7 +25,6 @@ public:
     ~ModeDisplay();
     void ShowMessage(const std::string& message, float currentTime);
     void Update(float currentTime);
-    void Draw();
 
 private:
     static void DrawCallback(void* windowId, void* refcon);
@@ -39,4 +38,5 @@ private:
     float m_startTime = -1.0f;
     float m_opacity = 0.0f;
     std::string m_lastPosition;
+    bool m_lastVisible = false;
 };

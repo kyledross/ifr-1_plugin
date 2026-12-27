@@ -15,8 +15,6 @@ RUN for i in 1 2 3; do \
         libudev-dev \
         libusb-1.0-0-dev \
         libdbus-1-dev \
-        python3 \
-        python3-pil \
         libgl1-mesa-dev \
     && break || { \
         echo "apt-get attempt $i failed, retrying in 30s..."; \

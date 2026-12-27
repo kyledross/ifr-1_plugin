@@ -41,7 +41,9 @@ void OutputProcessor::ParseOutputConfig(const nlohmann::json& config) {
                 parsed.rawName = condition["dataref"];
                 
                 auto info = ::ParseDataRef(parsed.rawName);
+                parsed.baseName = info.name;
                 parsed.drRef = m_sdk.FindDataRef(info.name.c_str());
+                parsed.cachedTypes = parsed.drRef ? m_sdk.GetDataRefTypes(parsed.drRef) : 0;
                 parsed.index = info.index;
 
                 if (condition.contains("bit")) {

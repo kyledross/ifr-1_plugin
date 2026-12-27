@@ -56,6 +56,7 @@ public:
     virtual void SetDatafArray(void* dataRef, float value, int index) = 0;
     virtual int GetDatab(void* dataRef, void* outData, int offset, int maxLength) = 0;
     virtual double GetDatad(void* /*dataRef*/) { return 0.0; }
+    virtual void SetDatad(void* /*dataRef*/, double /*value*/) {}
     virtual bool CanWriteDataRef(void* /*dataRef*/) { return false; }
     virtual std::vector<ifr1::catalog::CatalogEntry> EnumerateLiveDataRefs() { return {}; }
 

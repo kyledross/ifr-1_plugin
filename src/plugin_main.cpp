@@ -64,14 +64,12 @@ static void* gAcfNameRef = nullptr;
 static XPLMFlightLoopID gFlightLoop = nullptr;
 static XPLMCommandRef gToggleConfigCmd = nullptr;
 
-// Menu
-static int gMenuItemIndex = -1;
-
 // UI state tracking
 static bool gPrevUiVisible = false;
 static bool gPrevConnected = false;
 static IFR1::Mode gPrevMode = IFR1::Mode::COM1;
 static bool gPrevShifted = false;
+static bool gLoggedMissingAcfPath = false;
 
 static void WireDeviceHandlerCallbacks() {
     if (!gDeviceHandler) {
@@ -164,8 +162,13 @@ static float FlightLoopCallback(float /*inElapsedSinceLastCall*/, float /*inElap
         }
 
         const bool uiVisible = gBrowserWindow && gBrowserWindow->IsVisible();
-        if (!gPrevUiVisible && uiVisible && gCommandFetcher) {
-            gCommandFetcher->RequestRefresh();
+        if (!gPrevUiVisible && uiVisible) {
+            if (gCommandFetcher) {
+                gCommandFetcher->RequestRefresh();
+            }
+            if (gCatalog && gSDK) {
+                gCatalog->MergeLiveDataRefs(gSDK->EnumerateLiveDataRefs());
+            }
         }
         if (gPrevUiVisible && !uiVisible && gBrowserWindow) {
             gBrowserWindow->NotifyWindowHidden();
@@ -214,6 +217,9 @@ static float FlightLoopCallback(float /*inElapsedSinceLastCall*/, float /*inElap
                         nlohmann::json loadedCfg =
                             gConfigManager->LoadOrCreateForAircraft(currentPath, currentUiName, *gSDK);
                         ApplyActiveConfig(std::move(loadedCfg));
+                        if (gCatalog) {
+                            gCatalog->MergeLiveDataRefs(gSDK->EnumerateLiveDataRefs());
+                        }
 
                         if (gCurrentConfig.empty()) {
                             IFR1_LOG_INFO(*gSDK, "No configuration found for this aircraft.");
@@ -238,8 +244,9 @@ static float FlightLoopCallback(float /*inElapsedSinceLastCall*/, float /*inElap
                         }
                     }
                 }
-            } else {
+            } else if (!gLoggedMissingAcfPath) {
                 IFR1_LOG_ERROR(*gSDK, "Could not find 'sim/aircraft/view/acf_relative_path' dataref.");
+                gLoggedMissingAcfPath = true;
             }
         }
 
@@ -285,10 +292,7 @@ PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc) {
     gConfigManager = std::make_unique<ConfigManager>();
     gEventProcessor = std::make_unique<EventProcessor>(*gSDK);
     gOutputProcessor = std::make_unique<OutputProcessor>(*gSDK);
-    gHIDManager = std::make_unique<HIDManager>();
     gDbusBroadcaster = std::make_unique<DbusModeBroadcaster>();
-    gDeviceHandler = std::make_unique<DeviceHandler>(
-        *gHIDManager, *gEventProcessor, *gOutputProcessor, *gSettingsManager, *gSDK);
 
     const fs::path configDir = gPluginRoot / "configs";
     const size_t loaded = gConfigManager->LoadConfigs(configDir.string(), *gSDK);
@@ -341,7 +345,7 @@ PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc) {
     }
 
     if (XPLMMenuID pluginsMenu = XPLMFindPluginsMenu(); pluginsMenu && gToggleConfigCmd) {
-        gMenuItemIndex = XPLMAppendMenuItemWithCommand(pluginsMenu, "IFR-1 Config", gToggleConfigCmd);
+        XPLMAppendMenuItemWithCommand(pluginsMenu, "IFR-1 Config", gToggleConfigCmd);
     }
 
     return 1;
@@ -375,16 +379,10 @@ PLUGIN_API void XPluginStop(void) {
     gCommandFetcher.reset();
     gCatalog.reset();
 
-    if (gMenuItemIndex >= 0) {
-        if (XPLMMenuID pluginsMenu = XPLMFindPluginsMenu()) {
-            XPLMRemoveMenuItem(pluginsMenu, gMenuItemIndex);
-        }
-        gMenuItemIndex = -1;
-    }
-
     gOutputProcessor.reset();
     gEventProcessor.reset();
     gConfigManager.reset();
+    gSettingsManager.reset();
     gSDK.reset();
 }
 
@@ -429,6 +427,7 @@ PLUGIN_API int XPluginEnable(void) {
     gAcfPathRef = nullptr;
     gAcfNameRef = nullptr;
     gPrevUiVisible = false;
+    gLoggedMissingAcfPath = false;
 
     if (gDeviceHandler) {
         gDeviceHandler->ClearLEDs();

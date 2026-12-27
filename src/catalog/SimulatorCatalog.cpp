@@ -67,17 +67,19 @@ struct RankedMatch {
     std::size_t index = 0;
 };
 
-std::vector<CatalogEntry> SearchEntries(const std::vector<CatalogEntry>& entries,
-                                        std::string_view query,
-                                        std::size_t limit,
-                                        bool requireWritable) {
+} // namespace
+
+std::vector<CatalogEntry> SimulatorCatalog::SearchEntries(const std::vector<IndexedEntry>& entries,
+                                                          std::string_view query,
+                                                          std::size_t limit,
+                                                          bool requireWritable) {
     const std::vector<std::string> tokens = SplitTokensLower(query);
     std::vector<RankedMatch> matches;
     matches.reserve(std::min<std::size_t>(entries.size(), limit * 4));
 
     for (std::size_t i = 0; i < entries.size(); ++i) {
-        const auto& entry = entries[i];
-        if (requireWritable && !entry.writable) {
+        const auto& indexed = entries[i];
+        if (requireWritable && !indexed.entry.writable) {
             continue;
         }
 
@@ -89,17 +91,14 @@ std::vector<CatalogEntry> SearchEntries(const std::vector<CatalogEntry>& entries
             continue;
         }
 
-        const std::string lowerPath = ToLower(entry.path);
-        const std::string lowerDesc = ToLower(entry.description);
-
         bool allMatched = true;
         bool allInPath = true;
         bool prefixMatch = false;
 
         for (std::size_t t = 0; t < tokens.size(); ++t) {
-            const auto posPath = lowerPath.find(tokens[t]);
+            const auto posPath = indexed.lowerPath.find(tokens[t]);
             const bool inPath = (posPath != std::string::npos);
-            const bool inDesc = (lowerDesc.find(tokens[t]) != std::string::npos);
+            const bool inDesc = (indexed.lowerDesc.find(tokens[t]) != std::string::npos);
             if (!inPath && !inDesc) {
                 allMatched = false;
                 break;
@@ -131,7 +130,7 @@ std::vector<CatalogEntry> SearchEntries(const std::vector<CatalogEntry>& entries
                              if (a.rank != b.rank) {
                                  return a.rank < b.rank;
                              }
-                             return entries[a.index].path < entries[b.index].path;
+                             return entries[a.index].entry.path < entries[b.index].entry.path;
                          });
     }
 
@@ -139,12 +138,10 @@ std::vector<CatalogEntry> SearchEntries(const std::vector<CatalogEntry>& entries
     const std::size_t count = std::min(limit, matches.size());
     results.reserve(count);
     for (std::size_t i = 0; i < count; ++i) {
-        results.push_back(entries[matches[i].index]);
+        results.push_back(entries[matches[i].index].entry);
     }
     return results;
 }
-
-} // namespace
 
 bool SimulatorCatalog::LoadCommandsFile(const std::filesystem::path& path) {
     std::ifstream in(path);
@@ -175,17 +172,23 @@ bool SimulatorCatalog::LoadCommandsFile(const std::filesystem::path& path) {
 
         if (m_commandIndex.find(cmdPath) == m_commandIndex.end()) {
             m_commandIndex[cmdPath] = m_commands.size();
-            m_commands.push_back(CatalogEntry{
-                .path = std::move(cmdPath),
-                .type = "command",
-                .description = std::move(desc),
-                .writable = true,
+            std::string lowerPath = ToLower(cmdPath);
+            std::string lowerDesc = ToLower(desc);
+            m_commands.push_back(IndexedEntry{
+                .entry = CatalogEntry{
+                    .path = std::move(cmdPath),
+                    .type = "command",
+                    .description = std::move(desc),
+                    .writable = true,
+                },
+                .lowerPath = std::move(lowerPath),
+                .lowerDesc = std::move(lowerDesc),
             });
         }
     }
 
     std::sort(m_commands.begin(), m_commands.end(),
-              [](const CatalogEntry& a, const CatalogEntry& b) { return a.path < b.path; });
+              [](const IndexedEntry& a, const IndexedEntry& b) { return a.entry.path < b.entry.path; });
     RebuildCommandIndex();
     return true;
 }
@@ -194,7 +197,15 @@ void SimulatorCatalog::RebuildCommandIndex() {
     m_commandIndex.clear();
     m_commandIndex.reserve(m_commands.size());
     for (std::size_t i = 0; i < m_commands.size(); ++i) {
-        m_commandIndex[m_commands[i].path] = i;
+        m_commandIndex[m_commands[i].entry.path] = i;
+    }
+}
+
+void SimulatorCatalog::RebuildDataRefIndex() {
+    m_dataRefIndex.clear();
+    m_dataRefIndex.reserve(m_dataRefs.size());
+    for (std::size_t i = 0; i < m_dataRefs.size(); ++i) {
+        m_dataRefIndex[m_dataRefs[i].entry.path] = i;
     }
 }
 
@@ -207,24 +218,29 @@ std::size_t SimulatorCatalog::MergeLiveCommands(const std::vector<CatalogEntry>&
         const auto it = m_commandIndex.find(entry.path);
         if (it == m_commandIndex.end()) {
             m_commandIndex[entry.path] = m_commands.size();
-            m_commands.push_back(CatalogEntry{
-                .path = entry.path,
-                .type = "command",
-                .description = entry.description,
-                .writable = true,
+            m_commands.push_back(IndexedEntry{
+                .entry = CatalogEntry{
+                    .path = entry.path,
+                    .type = "command",
+                    .description = entry.description,
+                    .writable = true,
+                },
+                .lowerPath = ToLower(entry.path),
+                .lowerDesc = ToLower(entry.description),
             });
             ++added;
         } else {
             auto& existing = m_commands[it->second];
-            if (existing.description.empty() && !entry.description.empty()) {
-                existing.description = entry.description;
+            if (existing.entry.description.empty() && !entry.description.empty()) {
+                existing.entry.description = entry.description;
+                existing.lowerDesc = ToLower(entry.description);
             }
         }
     }
 
     if (added > 0) {
         std::sort(m_commands.begin(), m_commands.end(),
-                  [](const CatalogEntry& a, const CatalogEntry& b) { return a.path < b.path; });
+                  [](const IndexedEntry& a, const IndexedEntry& b) { return a.entry.path < b.entry.path; });
         RebuildCommandIndex();
     }
     return added;
@@ -277,19 +293,29 @@ bool SimulatorCatalog::LoadDataRefsFile(const std::filesystem::path& path) {
         const auto it = m_dataRefIndex.find(drPath);
         if (it == m_dataRefIndex.end()) {
             m_dataRefIndex[drPath] = m_dataRefs.size();
-            m_dataRefs.push_back(CatalogEntry{
-                .path = drPath,
-                .type = drType,
-                .description = drDesc,
-                .writable = writable,
+            std::string lowerPath = ToLower(drPath);
+            std::string lowerDesc = ToLower(drDesc);
+            m_dataRefs.push_back(IndexedEntry{
+                .entry = CatalogEntry{
+                    .path = drPath,
+                    .type = drType,
+                    .description = drDesc,
+                    .writable = writable,
+                },
+                .lowerPath = std::move(lowerPath),
+                .lowerDesc = std::move(lowerDesc),
             });
         }
     }
 
+    std::sort(m_dataRefs.begin(), m_dataRefs.end(),
+              [](const IndexedEntry& a, const IndexedEntry& b) { return a.entry.path < b.entry.path; });
+    RebuildDataRefIndex();
     return true;
 }
 
 void SimulatorCatalog::MergeLiveDataRefs(const std::vector<CatalogEntry>& liveEntries) {
+    bool added = false;
     for (const auto& entry : liveEntries) {
         if (entry.path.empty()) {
             continue;
@@ -297,17 +323,29 @@ void SimulatorCatalog::MergeLiveDataRefs(const std::vector<CatalogEntry>& liveEn
         const auto it = m_dataRefIndex.find(entry.path);
         if (it == m_dataRefIndex.end()) {
             m_dataRefIndex[entry.path] = m_dataRefs.size();
-            m_dataRefs.push_back(entry);
+            m_dataRefs.push_back(IndexedEntry{
+                .entry = entry,
+                .lowerPath = ToLower(entry.path),
+                .lowerDesc = ToLower(entry.description),
+            });
+            added = true;
         } else {
             auto& existing = m_dataRefs[it->second];
             if (!entry.type.empty()) {
-                existing.type = entry.type;
+                existing.entry.type = entry.type;
             }
-            existing.writable = entry.writable;
-            if (existing.description.empty() && !entry.description.empty()) {
-                existing.description = entry.description;
+            existing.entry.writable = entry.writable;
+            if (existing.entry.description.empty() && !entry.description.empty()) {
+                existing.entry.description = entry.description;
+                existing.lowerDesc = ToLower(entry.description);
             }
         }
+    }
+
+    if (added) {
+        std::sort(m_dataRefs.begin(), m_dataRefs.end(),
+                  [](const IndexedEntry& a, const IndexedEntry& b) { return a.entry.path < b.entry.path; });
+        RebuildDataRefIndex();
     }
 }
 

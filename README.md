@@ -101,7 +101,6 @@ If you prefer to build natively on your host machine (e.g., for IDE integration 
   - `libusb-1.0-0-dev` (USB support)
   - `libdbus-1-dev` (D-Bus session bus broadcast)
   - `libgl1-mesa-dev` (OpenGL support)
-- **Python**: Python 3 with `Pillow` (PIL) for resource embedding tools.
 
 #### Installation (Ubuntu 24.04)
 Run the following command to install all necessary packages:
@@ -116,9 +115,7 @@ sudo apt update && sudo apt install -y \
     libudev-dev \
     libusb-1.0-0-dev \
     libdbus-1-dev \
-    libgl1-mesa-dev \
-    python3 \
-    python3-pil
+    libgl1-mesa-dev
 ```
 
 #### Build Commands
@@ -155,7 +152,7 @@ When you load an aircraft that does not yet have a dedicated configuration, the 
 While the specific behavior of each button and knob is defined by the JSON configuration, most default configs follow a standard layout:
 
 - **Mode Selection**: Press mode buttons to choose the mode that you will be working with (COM1, NAV1, FMS1, etc.).
-- **Shifted Modes**: Long-press the **inner knob** (for ~0.5s) to toggle the shifted state. For example, in COM1 mode, shifting will take you to HDG mode.  Shifted states are printed in blue lettering above the mode buttons on the IFR-1 hardware.
+- **Shifted Modes**: Long-press the **inner knob** (for ~0.3s) to toggle the shifted state. For example, in COM1 mode, shifting will take you to HDG mode.  Shifted states are printed in blue lettering above the mode buttons on the IFR-1 hardware.
 - **Autopilot Controls**: The buttons across the bottom and right are generally mapped to autopilot and FMS functions.
 - **LEDs**: The LEDs at the bottom show the status of the corresponding autopilot modes (e.g., AP engaged, ALT hold, etc.).
 

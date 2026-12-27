@@ -1,9 +1,13 @@
 .git
 .github
 .idea
+.cache
+build
 cmake-build-*
 docker-build
 docker-output
+_deps
+Testing
 *.xpl
 *.a
 *.o

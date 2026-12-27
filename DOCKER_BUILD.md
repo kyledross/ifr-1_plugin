@@ -29,7 +29,7 @@ The Docker build system creates a portable plugin binary that works across diffe
 ./docker-build.sh
 ```
 
-Output: `docker-output/lin.xpl`
+Output: `docker-output/ifr1flex.xpl`
 
 ## How It Works
 
@@ -37,7 +37,7 @@ Output: `docker-output/lin.xpl`
 
 The Docker image includes:
 - Ubuntu 24.04 LTS base
-- GCC C++23 compatible compiler
+- Clang C++23 compatible compiler
 - CMake build system
 - All necessary build tools and libraries (`libudev-dev`, etc.)
 
@@ -50,7 +50,7 @@ The Docker image includes:
    - `/build` - CMake build directory
    - `/output` - Final plugin output
 4. **Build Execution**: Runs CMake and builds the `ifr1flex` target.
-5. **Output**: Copies `ifr1flex.xpl` to `docker-output/lin.xpl`.
+5. **Output**: Copies `ifr1flex.xpl` to `docker-output/ifr1flex.xpl`.
 
 ## CI/CD Integration
 
@@ -61,7 +61,7 @@ This Docker build system is designed to be leveraged by GitHub Actions for autom
 Check dependencies of the built plugin:
 
 ```bash
-ldd docker-output/lin.xpl
+ldd docker-output/ifr1flex.xpl
 ```
 
 It should only show standard system libraries.

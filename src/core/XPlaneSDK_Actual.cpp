@@ -91,6 +91,12 @@ public:
         return dataRef ? XPLMGetDatad(static_cast<XPLMDataRef>(dataRef)) : 0.0;
     }
 
+    void SetDatad(void* dataRef, double value) override {
+        if (dataRef) {
+            XPLMSetDatad(static_cast<XPLMDataRef>(dataRef), value);
+        }
+    }
+
     bool CanWriteDataRef(void* dataRef) override {
         return dataRef ? (XPLMCanWriteDataRef(static_cast<XPLMDataRef>(dataRef)) != 0) : false;
     }
@@ -190,7 +196,7 @@ public:
     }
 
     std::string GetSystemPath() override {
-        char path[512];
+        char path[512]{};
         XPLMGetSystemPath(path);
         return std::string{path};
     }
@@ -344,6 +350,7 @@ private:
             if (!read4u(chunkSize)) break;
 
             if (std::memcmp(id, "fmt ", 4) == 0) {
+                if (chunkSize < 16) return false;
                 uint16_t formatTag;
                 if (!read2(formatTag) || formatTag != 1) return false; // Not PCM
                 uint16_t channels;
@@ -355,8 +362,12 @@ private:
                 file.seekg(6, std::ios::cur); // Skip bytes/sec and block align
                 uint16_t bitsPerSample;
                 if (!read2(bitsPerSample) || bitsPerSample != 16) return false;
-                if (chunkSize > 16) file.seekg(chunkSize - 16, std::ios::cur);
+                const uint32_t paddedChunkSize = chunkSize + (chunkSize & 1u);
+                if (paddedChunkSize > 16) {
+                    file.seekg(static_cast<std::streamoff>(paddedChunkSize - 16), std::ios::cur);
+                }
                 fmtFound = true;
+                if (dataFound) break;
             } else if (std::memcmp(id, "data", 4) == 0) {
                 // Guard against malformed files with absurdly large chunk sizes
                 constexpr uint32_t kMaxWavBytes = 10u * 1024u * 1024u; // 10 MB
@@ -364,10 +375,14 @@ private:
                 buffer.data.resize(chunkSize);
                 file.read(buffer.data.data(), chunkSize);
                 if (static_cast<uint32_t>(file.gcount()) != chunkSize) return false;
+                if ((chunkSize & 1u) != 0) {
+                    file.seekg(1, std::ios::cur);
+                }
                 dataFound = true;
-                break; // Found data, we can stop
+                if (fmtFound) break;
             } else {
-                file.seekg(chunkSize, std::ios::cur);
+                const uint32_t paddedChunkSize = chunkSize + (chunkSize & 1u);
+                file.seekg(static_cast<std::streamoff>(paddedChunkSize), std::ios::cur);
             }
         }
 

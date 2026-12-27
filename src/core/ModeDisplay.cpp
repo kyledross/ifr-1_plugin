@@ -67,13 +67,11 @@ void ModeDisplay::Update(float currentTime) {
         }
     }
 
-    if (m_windowId) {
-        m_sdk.SetWindowVisible(m_windowId, m_opacity > 0.0f ? 1 : 0);
+    const bool visible = (m_opacity > 0.0f);
+    if (m_windowId && visible != m_lastVisible) {
+        m_sdk.SetWindowVisible(m_windowId, visible ? 1 : 0);
+        m_lastVisible = visible;
     }
-}
-
-void ModeDisplay::Draw() {
-    // No-op, we use window callback now
 }
 
 void ModeDisplay::DrawCallback(void* /*windowId*/, void* refcon) {

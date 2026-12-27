@@ -435,7 +435,7 @@
           "actions": [
             {
               "type": "dataref-adjust",
-              "value": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_copilot",
+              "value": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot",
               "adjustment": 10.0,
               "min": 0.0,
               "max": 359.0,
@@ -448,7 +448,7 @@
           "actions": [
             {
               "type": "dataref-adjust",
-              "value": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_copilot",
+              "value": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot",
               "adjustment": -10.0,
               "min": 0.0,
               "max": 359.0,
@@ -463,7 +463,7 @@
           "actions": [
             {
               "type": "dataref-adjust",
-              "value": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_copilot",
+              "value": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot",
               "adjustment": 1.0,
               "min": 0.0,
               "max": 359.0,
@@ -476,7 +476,7 @@
           "actions": [
             {
               "type": "dataref-adjust",
-              "value": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_copilot",
+              "value": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot",
               "adjustment": -1.0,
               "min": 0.0,
               "max": 359.0,

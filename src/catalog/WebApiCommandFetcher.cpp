@@ -272,14 +272,37 @@ std::optional<std::string> WebApiCommandFetcher::ParseHttpResponseBody(
     while (!rest.empty() && rest.front() == ' ') {
         rest.remove_prefix(1);
     }
-    if (!rest.starts_with("200")) {
+    if (!rest.starts_with("200") ||
+        (rest.size() > 3 && rest[3] != ' ' && rest[3] != '\r')) {
         return std::nullopt;
     }
 
     const std::string_view body = rawResponse.substr(headerEnd + 4);
-    const std::string lowerHeaders = ToLowerAscii(headerBlock);
-    if (lowerHeaders.find("transfer-encoding:") != std::string::npos &&
-        lowerHeaders.find("chunked") != std::string::npos) {
+    bool isChunked = false;
+    std::size_t lineStart = (statusEnd == std::string_view::npos) ? headerBlock.size() : statusEnd + 2;
+    while (lineStart < headerBlock.size()) {
+        const std::size_t lineEnd = headerBlock.find("\r\n", lineStart);
+        const std::string_view line = (lineEnd == std::string_view::npos)
+            ? headerBlock.substr(lineStart)
+            : headerBlock.substr(lineStart, lineEnd - lineStart);
+        const std::size_t colon = line.find(':');
+        if (colon != std::string_view::npos) {
+            const std::string name = ToLowerAscii(line.substr(0, colon));
+            if (name == "transfer-encoding") {
+                const std::string value = ToLowerAscii(line.substr(colon + 1));
+                if (value.find("chunked") != std::string::npos) {
+                    isChunked = true;
+                    break;
+                }
+            }
+        }
+        if (lineEnd == std::string_view::npos) {
+            break;
+        }
+        lineStart = lineEnd + 2;
+    }
+
+    if (isChunked) {
         return DecodeChunkedBody(body);
     }
 

@@ -62,10 +62,17 @@ error() {
 }
 
 # Function to clean up any changes made if an error occurs
+CREATED_PLUGIN_DIR=false
+CREATED_UDEV_RULE=false
 cleanup() {
-    if [ -n "$CLEANUP_ACTIONS" ]; then
+    if [ "$CREATED_PLUGIN_DIR" = true ] || [ "$CREATED_UDEV_RULE" = true ]; then
         warning "Cleaning up changes due to error..."
-        eval "$CLEANUP_ACTIONS"
+        if [ "$CREATED_PLUGIN_DIR" = true ] && [ -n "${PLUGIN_BASE_DIR:-}" ]; then
+            rm -rf "$PLUGIN_BASE_DIR"
+        fi
+        if [ "$CREATED_UDEV_RULE" = true ] && [ -n "${UDEV_RULE_FILE:-}" ]; then
+            sudo rm -f "$UDEV_RULE_FILE"
+        fi
         info "Cleanup completed."
     fi
 }
@@ -75,7 +82,14 @@ trap 'error "An unexpected error occurred. Exiting."' ERR
 
 # Get the original user's home directory
 ORIGINAL_USER=${SUDO_USER:-$(whoami)}
-USER_HOME=$(eval echo "~$ORIGINAL_USER")
+USER_HOME=$(getent passwd "$ORIGINAL_USER" 2>/dev/null | cut -d: -f6 || true)
+if [ -z "$USER_HOME" ]; then
+    if [ "$ORIGINAL_USER" = "root" ]; then
+        USER_HOME="/root"
+    else
+        USER_HOME="/home/$ORIGINAL_USER"
+    fi
+fi
 
 # Welcome message
 echo -e "${BLUE}=============================================${NC}"
@@ -113,8 +127,8 @@ read -r -p "Press Enter to continue with the installation..." _
 
 # Check glibc version
 info "Checking system dependencies..."
-REQUIRED_GLIBC="2.14"
-SYSTEM_GLIBC=$(ldd --version | head -n1 | grep -oP '\d+\.\d+' | head -n1)
+REQUIRED_GLIBC="2.38"
+SYSTEM_GLIBC=$(ldd --version | head -n1 | grep -oP '\d+\.\d+$')
 
 if [ -z "$SYSTEM_GLIBC" ]; then
     warning "Could not determine system glibc version. Proceeding anyway..."
@@ -261,7 +275,7 @@ if [ -d "$PLUGIN_BASE_DIR" ]; then
 fi
 if mkdir -p "$PLUGIN_DIR"; then
     if [ "$PLUGIN_BASE_EXISTED" != true ]; then
-        CLEANUP_ACTIONS="rm -rf '$PLUGIN_BASE_DIR'; $CLEANUP_ACTIONS"
+        CREATED_PLUGIN_DIR=true
     fi
     success "Created plugin directory: $PLUGIN_DIR"
 else
@@ -340,7 +354,7 @@ success "IFR-1 Flight Controller Plugin successfully installed to X-Plane."
 
 # Set up udev rules
 UDEV_RULE_FILE="/etc/udev/rules.d/99-ifr1.rules"
-UDEV_RULE_CONTENT='SUBSYSTEM=="hidraw", ATTRS{idProduct}=="e6d6", ATTRS{idVendor}=="04d8", MODE="0666"'
+UDEV_RULE_CONTENT='SUBSYSTEM=="hidraw", ATTRS{idProduct}=="e6d6", ATTRS{idVendor}=="04d8", MODE="0660", TAG+="uaccess"'
 info "Setting up udev rules for IFR-1 device..."
 
 # If any other file in /etc/udev/rules.d already defines rules for the IFR-1 device,
@@ -367,7 +381,7 @@ if [ -n "$existing_ifr_rules_file" ]; then
 else
     if [ ! -f "$UDEV_RULE_FILE" ]; then
         echo "$UDEV_RULE_CONTENT" | sudo tee "$UDEV_RULE_FILE" > /dev/null
-        CLEANUP_ACTIONS="sudo rm -f '$UDEV_RULE_FILE'; $CLEANUP_ACTIONS"
+        CREATED_UDEV_RULE=true
         success "Created udev rule file: $UDEV_RULE_FILE"
     else
         info "Udev rule file already exists: $UDEV_RULE_FILE"
@@ -389,7 +403,7 @@ else
     # Reload udev rules only if we changed/ensured our rules here
     info "Reloading udev rules..."
     sudo udevadm control --reload-rules
-    sudo udevadm trigger
+    sudo udevadm trigger --subsystem-match=hidraw --attr-match=idVendor=04d8 --attr-match=idProduct=e6d6
     success "Udev rules reloaded."
 fi
 
