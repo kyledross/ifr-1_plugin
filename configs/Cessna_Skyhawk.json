@@ -346,7 +346,7 @@
             {
               "type": "dataref-adjust",
               "value": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot",
-              "adjustment": 10.0,
+              "adjustment": -10.0,
               "min": 0.0,
               "max": 359.0,
               "limit-type": "wrap"
@@ -359,7 +359,7 @@
             {
               "type": "dataref-adjust",
               "value": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot",
-              "adjustment": -10.0,
+              "adjustment": 10.0,
               "min": 0.0,
               "max": 359.0,
               "limit-type": "wrap"
@@ -374,7 +374,7 @@
             {
               "type": "dataref-adjust",
               "value": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot",
-              "adjustment": 1.0,
+              "adjustment": -1.0,
               "min": 0.0,
               "max": 359.0,
               "limit-type": "wrap"
@@ -387,7 +387,7 @@
             {
               "type": "dataref-adjust",
               "value": "sim/cockpit2/radios/actuators/nav1_obs_deg_mag_pilot",
-              "adjustment": -1.0,
+              "adjustment": 1.0,
               "min": 0.0,
               "max": 359.0,
               "limit-type": "wrap"
@@ -403,8 +403,8 @@
           "actions": [
             {
               "type": "dataref-adjust",
-              "value": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot",
-              "adjustment": 10.0,
+              "value": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_copilot",
+              "adjustment": -10.0,
               "min": 0.0,
               "max": 359.0,
               "limit-type": "wrap"
@@ -416,8 +416,8 @@
           "actions": [
             {
               "type": "dataref-adjust",
-              "value": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot",
-              "adjustment": -10.0,
+              "value": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_copilot",
+              "adjustment": 10.0,
               "min": 0.0,
               "max": 359.0,
               "limit-type": "wrap"
@@ -431,8 +431,8 @@
           "actions": [
             {
               "type": "dataref-adjust",
-              "value": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot",
-              "adjustment": 1.0,
+              "value": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_copilot",
+              "adjustment": -1.0,
               "min": 0.0,
               "max": 359.0,
               "limit-type": "wrap"
@@ -444,8 +444,8 @@
           "actions": [
             {
               "type": "dataref-adjust",
-              "value": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_pilot",
-              "adjustment": -1.0,
+              "value": "sim/cockpit2/radios/actuators/nav2_obs_deg_mag_copilot",
+              "adjustment": 1.0,
               "min": 0.0,
               "max": 359.0,
               "limit-type": "wrap"
@@ -786,7 +786,7 @@
           "actions": [
             {
               "type": "command",
-              "value": "sim/GPS/g430n1_zoom_in"
+              "value": "sim/GPS/g430n1_zoom_out"
             }
           ]
         },
@@ -795,7 +795,7 @@
           "actions": [
             {
               "type": "command",
-              "value": "sim/GPS/g430n1_zoom_out"
+              "value": "sim/GPS/g430n1_zoom_in"
             }
           ]
         }
@@ -806,7 +806,7 @@
           "actions": [
             {
               "type": "command",
-              "value": "sim/GPS/g430n1_zoom_in"
+              "value": "sim/GPS/g430n1_zoom_out"
             }
           ]
         },
@@ -815,7 +815,7 @@
           "actions": [
             {
               "type": "command",
-              "value": "sim/GPS/g430n1_zoom_out"
+              "value": "sim/GPS/g430n1_zoom_in"
             }
           ]
         }
@@ -829,7 +829,7 @@
           "actions": [
             {
               "type": "command",
-              "value": "sim/GPS/g430n2_zoom_in"
+              "value": "sim/GPS/g430n2_zoom_out"
             }
           ]
         },
@@ -838,7 +838,7 @@
           "actions": [
             {
               "type": "command",
-              "value": "sim/GPS/g430n2_zoom_out"
+              "value": "sim/GPS/g430n2_zoom_in"
             }
           ]
         }
@@ -849,7 +849,7 @@
           "actions": [
             {
               "type": "command",
-              "value": "sim/GPS/g430n2_zoom_in"
+              "value": "sim/GPS/g430n2_zoom_out"
             }
           ]
         },
@@ -858,7 +858,7 @@
           "actions": [
             {
               "type": "command",
-              "value": "sim/GPS/g430n2_zoom_out"
+              "value": "sim/GPS/g430n2_zoom_in"
             }
           ]
         }
